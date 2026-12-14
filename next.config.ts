@@ -58,6 +58,8 @@ const nextConfig: NextConfig = {
           { key: "Content-Security-Policy", value: "default-src 'none'; connect-src 'self'; script-src 'self'; base-uri 'none'" },
         ],
       },
+      // Android (appli Échelle, TWA) : Digital Asset Links, servi en JSON.
+      { source: "/.well-known/assetlinks.json", headers: [{ key: "Content-Type", value: "application/json" }, { key: "Cache-Control", value: "public, max-age=3600" }] },
       { source: "/echelle/manifest.webmanifest", headers: [{ key: "Cache-Control", value: "no-cache" }] },
       { source: "/echelle/polices/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
       // Jeux installables : le service worker doit toujours être relu pour livrer les mises à jour.

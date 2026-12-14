@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.eulst.echelle",
+      "sha256_cert_fingerprints": [
+        "09:67:61:58:FF:C6:58:3B:BC:90:10:70:37:0B:37:5B:97:29:EF:FF:60:05:EC:B0:4D:5C:84:37:9C:4C:A9:B6"
+      ]
+    }
+  }
+]
