@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; font-src 'self'; connect-src 'none'; manifest-src 'self'; worker-src 'self'; media-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<meta name="theme-color" content="#111111">
+<meta name="color-scheme" content="dark">
+<meta name="referrer" content="no-referrer">
+<title>Échelle · imprimer à la taille voulue</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icones/icone-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icones/icone-192.png">
+<link rel="stylesheet" href="styles/app.css">
+</head>
+<body>
+<div id="app">
+
+<!-- =============== ÉCRAN PRINCIPAL : IMAGE =============== -->
+<main id="ecran-image">
+  <header class="top"><span class="logo">ÉCHEL<i>L</i>E</span><span class="ver">V1 · HORS LIGNE</span></header>
+  <nav class="modes" role="tablist" aria-label="Mode">
+    <button class="mode" role="tab" aria-selected="true" id="mode-image">Image</button>
+    <button class="mode" role="tab" aria-disabled="true" data-bientot="Planche">Planche<small>bientôt</small></button>
+    <button class="mode" role="tab" aria-disabled="true" data-bientot="Affiche">Affiche<small>bientôt</small></button>
+  </nav>
+  <p class="soon-note" id="bientot" role="status" hidden></p>
+  <button class="profile" id="bandeau-profil" type="button"><span class="dot"></span><span class="ptxt"><span class="p1" id="profil-l1"></span><span class="p2" id="profil-l2"></span></span><span class="chev" aria-hidden="true">›</span></button>
+
+  <!-- 01 Image (accueil : gros bouton ; après choix : ligne miniature) -->
+  <div class="sec" id="sec-image">
+    <div class="sec-h" id="sec-image-h" hidden><b>01</b><span>Image</span></div>
+    <button class="pick" id="btn-choisir" type="button"><span class="plus" aria-hidden="true">+</span><span class="big">Choisir une image</span><span class="sub">JPEG, PNG ou WebP</span></button>
+    <p class="msg-erreur" id="msg-image" role="alert" hidden></p>
+    <p class="note" id="note-vie-privee">Depuis la galerie : Partager → Échelle. Rien n'est envoyé : tout reste sur ce téléphone.</p>
+    <div class="imgrow" id="ligne-image" hidden>
+      <div class="thumb"><img id="vignette" alt="Miniature de l'image choisie"></div>
+      <div class="imgtxt"><div class="n" id="img-nom"></div><div class="m" id="img-detail"></div></div>
+      <button class="btn small" id="btn-changer" type="button">Changer</button>
+    </div>
+  </div>
+
+  <div id="reglages" hidden>
+    <!-- 02 Papier -->
+    <div class="sec">
+      <div class="sec-h"><b>02</b><span>Papier</span><span id="papier-dim"></span></div>
+      <div class="chips" id="chips-papier" role="group" aria-label="Format de papier"></div>
+      <div class="chips gap" id="bloc-orientation">
+        <div class="seg span2" role="group" aria-label="Orientation">
+          <button type="button" data-orientation="portrait" aria-pressed="true"><span class="pg p"></span>Portrait</button>
+          <button type="button" data-orientation="paysage" aria-pressed="false"><span class="pg l"></span>Paysage</button>
+        </div>
+      </div>
+      <div id="bloc-perso" hidden>
+        <div class="grid2 gap">
+          <label class="field" id="champ-pl"><span>Largeur du papier</span><span class="in"><input id="perso-l" inputmode="decimal" enterkeyhint="done" autocomplete="off" pattern="[0-9]*[.,]?[0-9]*"><span class="u">mm</span></span></label>
+          <label class="field" id="champ-ph"><span>Hauteur du papier</span><span class="in"><input id="perso-h" inputmode="decimal" enterkeyhint="done" autocomplete="off" pattern="[0-9]*[.,]?[0-9]*"><span class="u">mm</span></span></label>
+        </div>
+        <p class="note" id="note-perso">Mini 50 mm · maxi 1000 mm. Le papier réel doit être chargé dans l'imprimante.</p>
+      </div>
+    </div>
+
+    <!-- 03 Taille -->
+    <div class="sec" id="sec-taille">
+      <div class="sec-h"><b>03</b><span>Taille</span></div>
+      <div class="seg" role="tablist" aria-label="Mode de taille" id="modes-taille">
+        <button type="button" role="tab" data-mode="largeur" aria-selected="true">Largeur</button>
+        <button type="button" role="tab" data-mode="hauteur" aria-selected="false">Hauteur</button>
+        <button type="button" role="tab" data-mode="format" aria-selected="false">Format</button>
+        <button type="button" role="tab" data-mode="pourcent" aria-selected="false">% page</button>
+      </div>
+
+      <div id="taille-mesure">
+        <div class="bignum gap" id="bignum">
+          <div class="box"><label for="saisie-taille" id="lib-taille">Largeur</label><input id="saisie-taille" class="num" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" pattern="[0-9]*[.,]?[0-9]*" aria-describedby="derivee"></div>
+          <div class="seg" role="group" aria-label="Unité" id="seg-unite">
+            <button type="button" data-unite="mm" aria-pressed="false">mm</button>
+            <button type="button" data-unite="cm" aria-pressed="true">cm</button>
+          </div>
+        </div>
+        <div class="derived" id="derivee"><span id="derivee-lib">Hauteur calculée</span><b id="derivee-val">—</b></div>
+      </div>
+
+      <div id="taille-format" hidden>
+        <div class="chips c3 gap" id="chips-format" role="group" aria-label="Format type"></div>
+        <p class="note">L'image entre dans le format sans recadrage ; le cadre pointillé montre le format.</p>
+        <div class="derived"><span>Résultat</span><b id="derivee-format">—</b></div>
+      </div>
+
+      <div id="taille-pourcent" hidden>
+        <div class="bignum gap" id="bignum-pc">
+          <div class="box"><label for="saisie-pc">Part de la page</label><input id="saisie-pc" class="num" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" pattern="[0-9]*[.,]?[0-9]*"></div>
+          <span class="pc-sign" aria-hidden="true">%</span>
+        </div>
+        <input type="range" id="curseur-pc" min="5" max="100" step="1" value="50" aria-label="Part de la page en pourcent">
+        <p class="note">100 % = toute la zone sûre : le plus grand rectangle de mêmes proportions dans la marge de sécurité.</p>
+        <div class="derived"><span>Résultat</span><b id="derivee-pc">—</b></div>
+      </div>
+      <button class="btn wide gap" id="btn-ok-clavier" type="button" hidden>OK</button>
+    </div>
+
+    <!-- Alertes -->
+    <div class="sec alertes" id="alertes" aria-live="polite"></div>
+
+    <!-- 04 Aperçu -->
+    <div class="sec" id="sec-apercu">
+      <div class="sec-h"><b>04</b><span>Aperçu</span><span id="apercu-papier"></span></div>
+      <div class="pvwrap">
+        <div id="apercu"></div>
+        <div class="pv-leg" id="pv-leg"><span><i class="hach" aria-hidden="true"></i> <span id="leg-marge">marge de sécurité 5 mm</span></span><b>glisser pour déplacer</b></div>
+      </div>
+    </div>
+
+    <!-- 05 Placement -->
+    <div class="sec">
+      <div class="sec-h"><b>05</b><span>Placement</span></div>
+      <div class="pos" id="pos" role="group" aria-label="Placement">
+        <button type="button" data-place="centre" aria-pressed="true"><span class="mini c"></span>Centre</button>
+        <button type="button" data-place="haut-gauche" aria-pressed="false" aria-label="Coin haut gauche"><span class="mini nw"></span>HG</button>
+        <button type="button" data-place="haut-droite" aria-pressed="false" aria-label="Coin haut droit"><span class="mini ne"></span>HD</button>
+        <button type="button" data-place="bas-gauche" aria-pressed="false" aria-label="Coin bas gauche"><span class="mini sw"></span>BG</button>
+        <button type="button" data-place="bas-droite" aria-pressed="false" aria-label="Coin bas droit"><span class="mini se"></span>BD</button>
+        <button type="button" data-place="libre" aria-pressed="false"><span class="mini free"></span>Libre</button>
+      </div>
+      <div class="gap">
+        <button class="toggle" id="bascule-coupe" type="button" role="switch" aria-checked="false"><span><span class="t1">Traits de coupe</span><span class="t2" id="coupe-sous">Désactivés pour une seule image</span></span><span class="sw"></span></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="foot" id="pied-image">Aucune requête réseau : image, PDF et profils restent sur ce téléphone.</div>
+
+  <!-- Épinglé quand le clavier est ouvert (specs 6.7) -->
+  <div class="pinned" id="epingle" hidden>
+    <div id="apercu-mini"></div>
+    <div class="tx"><span id="ep-papier"></span><b id="ep-taille"></b><span id="ep-ppp"></span></div>
+  </div>
+
+  <div class="dock" id="dock">
+    <div class="sum" id="sum" hidden>
+      <div class="n" id="sum-taille"></div>
+      <div class="q"><b id="sum-ppp"></b><span id="sum-net"></span></div>
+    </div>
+    <p class="file left" id="sum-place" hidden></p>
+    <div id="fabrication">
+      <button class="btn primary" id="btn-fabriquer" type="button" disabled>Fabriquer le PDF</button>
+      <div class="progress" id="progression" hidden><i></i></div>
+      <p class="file" id="nom-fichier-prevu">Choisir une image pour commencer</p>
+    </div>
+    <div id="resultat" hidden>
+      <p class="prete"><b>✓ PDF prêt</b></p>
+      <p class="file" id="res-nom"></p>
+      <div class="grid2 gap">
+        <button class="btn primary mid" id="btn-ouvrir" type="button">Ouvrir pour imprimer</button>
+        <button class="btn" id="btn-enregistrer" type="button">Enregistrer</button>
+      </div>
+      <p class="file"><button class="lien" id="btn-modifier" type="button">Modifier les réglages</button></p>
+    </div>
+  </div>
+</main>
+
+<!-- =============== ÉCRAN ÉTALONNAGE =============== -->
+<main id="ecran-etalonnage" hidden>
+  <header class="top"><button class="retour" id="btn-retour" type="button" aria-label="Retour à l'écran principal">←</button><span class="logo titre-ecran">ÉTALONNAGE</span><span class="ver">PROFILS</span></header>
+
+  <div class="sec first">
+    <div class="sec-h"><b>01</b><span>Profils d'imprimante</span><span id="nb-profils"></span></div>
+    <div class="plist" id="liste-profils" role="radiogroup" aria-label="Profils"></div>
+    <div class="grid2 gap">
+      <button class="btn" id="btn-nouveau" type="button">+ Nouveau profil</button>
+      <button class="btn" id="btn-restaurer-tango" type="button" hidden>Remettre HP Tango X</button>
+    </div>
+  </div>
+
+  <div id="bloc-profil">
+    <div class="sec">
+      <div class="sec-h"><b>02</b><span>Réglage du profil</span></div>
+      <label class="field"><span>Nom de l'imprimante</span><span class="in"><input id="p-nom" maxlength="40" autocomplete="off" spellcheck="false"></span></label>
+      <p class="note gap">Chemin d'impression : la correction n'est juste que pour ce chemin.</p>
+      <div class="seg gap" id="seg-service" role="group" aria-label="Application"><button type="button" data-service="android" aria-pressed="true">Android</button><button type="button" data-service="hpsmart" aria-pressed="false">HP Smart</button></div>
+      <div class="seg gap" id="seg-mode" role="group" aria-label="Mise à l'échelle"><button type="button" data-mode="ajuster" aria-pressed="true">Ajuster</button><button type="button" data-mode="remplir" aria-pressed="false">Remplir</button></div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-h"><b>03</b><span>Imprimer la page d'étalonnage</span></div>
+      <div class="step"><span class="no">1</span><p>Obtenir la page, puis l'imprimer en A4 <b id="chemin-texte">par Android, en « Ajuster »</b> (le chemin du profil).</p></div>
+      <button class="btn wide" id="btn-page-etalonnage" type="button">Obtenir la page d'étalonnage</button>
+      <p class="file left">echelle_etalonnage_A4.pdf</p>
+      <p class="msg-erreur" id="msg-etalonnage" role="alert" hidden></p>
+    </div>
+
+    <div class="sec">
+      <div class="sec-h"><b>04</b><span>Mesurer et saisir</span><span>en mm</span></div>
+      <div class="step"><span class="no">2</span><p>Avec une règle, mesurer <b>depuis le bord de la feuille</b> jusqu'aux repères 0 et 18 cm de chaque règle imprimée.</p></div>
+      <figure class="schema" id="schema-h"></figure>
+      <figure class="schema" id="schema-v"></figure>
+      <div class="grid2">
+        <label class="field" data-releve="xA0"><span><b class="tagx">xA0</b>repère 0, depuis le bord gauche</span><span class="in"><input id="r-xA0" inputmode="decimal" enterkeyhint="next" autocomplete="off" pattern="[0-9]*[.,]?[0-9]*"><span class="u">mm</span></span></label>
+        <label class="field" data-releve="xA18"><span><b class="tagx">xA18</b>repère 18 cm, depuis le bord gauche</span><span class="in"><input id="r-xA18" inputmode="decimal" enterkeyhint="next" autocomplete="off" pattern="[0-9]*[.,]?[0-9]*"><span class="u">mm</span></span></label>
+        <label class="field" data-releve="yB0"><span><b class="tagx">yB0</b>repère 0, depuis le bord haut</span><span class="in"><input id="r-yB0" inputmode="decimal" enterkeyhint="next" autocomplete="off" pattern="[0-9]*[.,]?[0-9]*"><span class="u">mm</span></span></label>
+        <label class="field" data-releve="yB18"><span><b class="tagx">yB18</b>repère 18 cm, depuis le bord haut</span><span class="in"><input id="r-yB18" inputmode="decimal" enterkeyhint="done" autocomplete="off" pattern="[0-9]*[.,]?[0-9]*"><span class="u">mm</span></span></label>
+      </div>
+      <p class="note erreur" id="note-releves" role="alert" hidden></p>
+      <div class="result" id="resultat-etalonnage" aria-live="polite" hidden>
+        <div class="h">Résultat</div>
+        <div class="kk">
+          <div id="res-x"></div>
+          <div id="res-y"></div>
+        </div>
+        <div class="mg"><div>gauche<b id="mg-g"></b></div><div>haut<b id="mg-h"></b></div><div>droite<b id="mg-d"></b></div><div>bas<b id="mg-b"></b></div></div>
+        <p class="note">Marges en mm, retenues pour la planche et l'affiche.</p>
+      </div>
+      <button class="btn primary gap" id="btn-enregistrer-profil" type="button" disabled>Enregistrer le profil</button>
+      <p class="file" id="confirm-profil" role="status" hidden>✓ Profil enregistré</p>
+    </div>
+
+    <div class="sec">
+      <div class="sec-h"><b>05</b><span>Contrôle</span></div>
+      <div class="step"><span class="no">3</span><p>Imprimer la page de contrôle : un <b>carré de 10 cm</b>. Le mesurer et saisir.</p></div>
+      <button class="btn wide" id="btn-page-controle" type="button">Fabriquer la page de contrôle</button>
+      <div class="grid2 gap">
+        <label class="field"><span>Largeur du carré</span><span class="in"><input id="c-l" inputmode="decimal" enterkeyhint="next" autocomplete="off" pattern="[0-9]*[.,]?[0-9]*"><span class="u">mm</span></span></label>
+        <label class="field"><span>Hauteur du carré</span><span class="in"><input id="c-h" inputmode="decimal" enterkeyhint="done" autocomplete="off" pattern="[0-9]*[.,]?[0-9]*"><span class="u">mm</span></span></label>
+      </div>
+      <p class="verdict" id="verdict" role="status" hidden></p>
+    </div>
+  </div>
+
+  <div class="sec">
+    <div class="sec-h"><b>06</b><span>Sauvegarde</span></div>
+    <div class="grid2">
+      <button class="btn" id="btn-exporter" type="button">Exporter (.json)</button>
+      <button class="btn" id="btn-importer" type="button">Importer (.json)</button>
+    </div>
+    <p class="note">Tous les profils dans un fichier texte ouvert, sur ce téléphone.</p>
+    <p class="note" id="msg-import" role="status" hidden></p>
+    <button class="btn wide danger gap" id="btn-supprimer" type="button">Supprimer ce profil</button>
+  </div>
+
+  <div class="sec">
+    <div class="sec-h"><b>07</b><span>Réglages</span></div>
+    <div class="grid2">
+      <label class="field"><span>Marge de sécurité</span><span class="in"><input id="r-marge" inputmode="decimal" enterkeyhint="done" autocomplete="off" pattern="[0-9]*[.,]?[0-9]*"><span class="u">mm</span></span></label>
+      <label class="field"><span>Netteté mini</span><span class="in"><input id="r-seuil" inputmode="numeric" enterkeyhint="done" autocomplete="off" pattern="[0-9]*"><span class="u">ppp</span></span></label>
+    </div>
+    <p class="note">Marge de 0 à 10 mm entre l'image et le bord imprimable (5 par défaut). Alerte de netteté sous le seuil (150 ppp par défaut).</p>
+  </div>
+  <div class="foot">Supprimer demande une confirmation.</div>
+</main>
+
+</div>
+
+<dialog id="dlg-suppr" aria-labelledby="dlg-titre">
+  <form method="dialog">
+    <p id="dlg-titre"></p>
+    <div class="grid2 gap"><button class="btn" value="annuler">Annuler</button><button class="btn line-accent" value="supprimer" id="dlg-ok">Supprimer</button></div>
+  </form>
+</dialog>
+
+<input type="file" id="fichier-image" accept="image/jpeg,image/png,image/webp" hidden>
+<input type="file" id="fichier-import" accept="application/json,.json" hidden>
+
+<script type="module" src="app/main.js"></script>
+</body>
+</html>

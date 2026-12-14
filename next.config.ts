@@ -14,6 +14,7 @@ const nextConfig: NextConfig = {
         { source: "/lupercalia/", destination: "/lupercalia/index.html" },
         { source: "/luciole/", destination: "/luciole/index.html" },
         { source: "/coquille/", destination: "/coquille/index.html" },
+        { source: "/echelle/", destination: "/echelle/index.html" },
         // Éditeur de projets : edit.eulst.app (domaine à ajouter au projet Vercel) et eulst.app/edit/.
         { source: "/", has: [{ type: "host", value: "edit.eulst.app" }], destination: "/edit/index.html" },
         { source: "/edit/", destination: "/edit/index.html" },
@@ -37,6 +38,28 @@ const nextConfig: NextConfig = {
           { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
         ],
       },
+      // Échelle : outil d'impression à l'échelle, 100 % local. CSP stricte (aucune requête réseau), PWA avec service worker.
+      {
+        source: "/echelle/:path*",
+        headers: [
+          { key: "Content-Security-Policy", value: "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; font-src 'self'; connect-src 'none'; manifest-src 'self'; worker-src 'self'; media-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()" },
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+        ],
+      },
+      {
+        // Le service worker hérite de la CSP de sa réponse : il doit pouvoir lire ses propres fichiers (connect-src 'self') pour remplir le cache.
+        source: "/echelle/sw.js",
+        headers: [
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+          { key: "Content-Security-Policy", value: "default-src 'none'; connect-src 'self'; script-src 'self'; base-uri 'none'" },
+        ],
+      },
+      { source: "/echelle/manifest.webmanifest", headers: [{ key: "Cache-Control", value: "no-cache" }] },
+      { source: "/echelle/polices/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
       // Jeux installables : le service worker doit toujours être relu pour livrer les mises à jour.
       ...["bille", "lupercalia"].map((game) => ({
         source: `/${game}/sw.js`,
