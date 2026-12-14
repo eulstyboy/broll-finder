@@ -12,3 +12,6 @@ export { composerImageSeule, composerControle, traitsDeCoupe } from './plan.js';
 export { rendrePdf, rendrePdfOctets } from './rendu/pdf.js';
 export { composerPlanche, validerPlanche, capaciteRepetition, rangerEtageres, grilleRepetition, rangerRepetition,
   traitsDeCoupePlanche, orientationTournee, messagePages, ESPACEMENT_DEFAUT, TRAIT_COUPE, ESPACEMENT_TRAITS_COMPLETS } from './planche.js';
+export { composerAffiche, estimerAffiche, capaciteGrille, comparerRecouvrements, capaciteAxe, feuillesNecessaires, repartir,
+  pointsCroix, netteteAffiche, papierTourne, nomFeuille, lettreRangee, messageGrille,
+  RECOUVREMENT_DEFAUT, RECOUVREMENTS, CROIX, LIGNE_RACCORD, ETIQUETTE, FEUILLES_NOMBREUSES, FEUILLES_MAX } from './affiche.js';

@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="color-scheme" content="dark">
+<meta name="referrer" content="no-referrer">
+<title>Échelle · Mode d'emploi</title>
+<link rel="icon" href="icones/icone-192.png" type="image/png">
+<link rel="stylesheet" href="styles/mode-emploi.css">
+</head>
+<body>
+<main>
+<p class="sommaire"><a href="./">← Retour à Échelle</a></p>
+
+<h1>Échelle : mode d'emploi</h1>
+<p class="intro">Imprime à la taille voulue, depuis ton téléphone. Tout reste sur ce téléphone.</p>
+
+<div class="adresse">Adresse : https://eulst.app/echelle/</div>
+
+<h2>1. Installer</h2>
+<ol>
+  <li>Ouvre https://eulst.app/echelle/ dans Chrome, avec du réseau.</li>
+  <li>Appuie sur le menu ⋮ de Chrome, puis sur « Installer l'application » ou « Ajouter à l'écran d'accueil ».</li>
+  <li>Ouvre Échelle depuis son icône. Attends quelques secondes : l'appli se met en cache.</li>
+  <li>Teste le mode avion : coupe le réseau, relance Échelle. Elle doit s'ouvrir.</li>
+  <li>Pour partager une ou plusieurs photos depuis la galerie : « Partager » → Échelle (une photo arrive dans Image, plusieurs dans Planche). <strong>Ouvre l'appli au moins une fois avant.</strong> Sinon, le partage affiche une erreur.</li>
+</ol>
+
+<h2>2. Étalonner</h2>
+<p>Le profil <strong>HP Tango X</strong> est déjà installé. Avec Android, « Ajuster », papier A4, tu peux passer cette partie.</p>
+<p>Pour une autre imprimante, ou un autre chemin d'impression :</p>
+<ol>
+  <li>Ouvre le bandeau du profil, puis <strong>Étalonnage</strong>. Appuie sur <strong>+ Nouveau profil</strong>.</li>
+  <li>Donne un nom à l'imprimante (par exemple « Tango X »). Choisis le chemin : Android ou HP Smart, puis Ajuster ou Remplir.</li>
+  <li>Appuie sur <strong>Obtenir la page d'étalonnage</strong>. Le fichier s'appelle <code>echelle_etalonnage_A4.pdf</code>.</li>
+  <li>Imprime-la en A4, <strong>par le chemin du profil</strong>. Par exemple : Android, « Ajuster ».</li>
+  <li>Avec une règle, mesure <strong>depuis le bord du papier</strong>, en mm, au dixième :
+    <ul>
+      <li><strong>xA0</strong> : repère 0 de la règle horizontale, depuis le bord gauche ;</li>
+      <li><strong>xA18</strong> : repère 18 cm de la règle horizontale, depuis le bord gauche ;</li>
+      <li><strong>yB0</strong> : repère 0 de la règle verticale, depuis le bord haut ;</li>
+      <li><strong>yB18</strong> : repère 18 cm de la règle verticale, depuis le bord haut.</li>
+    </ul>
+  </li>
+  <li>Saisis les 4 valeurs. L'appli calcule la correction en largeur et en hauteur. Si elle dit « Valeur incohérente », refais la mesure.</li>
+  <li>Appuie sur <strong>Enregistrer le profil</strong>.</li>
+  <li><strong>Contrôle</strong> : appuie sur <strong>Fabriquer la page de contrôle</strong>, puis imprime-la. Mesure le carré de 10 cm et saisis-le.
+    <ul>
+      <li>« ✓ Correction juste » : c'est bon.</li>
+      <li>« × Écart de… » : refais l'étalonnage.</li>
+    </ul>
+  </li>
+</ol>
+
+<h3>Sauvegarde</h3>
+<p>Étalonnage → 06 Sauvegarde → <strong>Exporter (.json)</strong>. Ce fichier contient tous tes profils. Garde-le. Pour le reprendre, appuie sur <strong>Importer (.json)</strong>.</p>
+
+<h3>Sans profil</h3>
+<p>Échelle imprime sans correction et le dit. Avec Ajuster, la taille peut alors être plus petite, souvent de 2 à 3 %.</p>
+
+<h3>Autre papier</h3>
+<p>L'appli avertit si le papier n'a pas été étalonné. Avant un tirage important, imprime d'abord la page de contrôle sur ce papier.</p>
+
+<h2>3. Imprimer</h2>
+
+<h3>Une image</h3>
+<ol>
+  <li>Appuie sur <strong>+ Choisir une image</strong>. Ou partage-la depuis la galerie.</li>
+  <li><strong>02 Papier</strong> : choisis le papier (A4, A5, 10×15…) et Portrait ou Paysage.</li>
+  <li><strong>03 Taille</strong> : choisis Largeur, Hauteur, Format ou % page. Tape la taille en mm ou en cm. La dimension manquante se calcule seule.</li>
+  <li><strong>05 Placement</strong> : Centre, un coin, ou Libre (glisse l'image du doigt). La zone hachurée est la marge de sécurité de 5 mm.</li>
+  <li>Appuie sur <strong>Fabriquer le PDF</strong>, puis sur <strong>Ouvrir pour imprimer</strong>.</li>
+  <li>Dans le menu d'impression d'Android : imprimante <strong>HP Tango X</strong>, papier <strong>A4</strong> (ou le papier choisi), réglage <strong>Ajuster</strong>, qualité <strong>Normal</strong>. Imprime.</li>
+</ol>
+<p class="note">Le PDF s'appelle, par exemple, <code>echelle_10x7,5cm_A4.pdf</code>.</p>
+<div class="alerte"><b>« Image peu nette »</b> : l'image a moins de 150 ppp. Réduis la taille, ou prends une image plus grande. Tu peux aussi appuyer sur « Fabriquer le PDF quand même ».</div>
+<div class="alerte"><b>« Trop grand pour ce papier »</b> : l'appli bloque le PDF. Réduis la taille, ou choisis un papier plus grand.</div>
+
+<h3>Une planche</h3>
+<ol>
+  <li>Passe en mode <strong>Planche</strong>. Ajoute plusieurs images, chacune avec sa taille. Ou choisis « Une image répétée » : l'appli indique combien tiennent par page (« 40 par page »).</li>
+  <li>L'appli range les images en lignes, avec 5 mm entre elles. Tu peux changer l'espacement, tourner les images, laisser l'appli optimiser le rangement, et déplacer chaque image du doigt. Un chevauchement est signalé.</li>
+  <li>Les <strong>traits de coupe</strong> sont activés sur la planche. Tu peux les désactiver. Chaque élément peut être dupliqué ou supprimé.</li>
+  <li>Si tout ne tient pas sur une feuille, l'appli ajoute une page (« 12 images sur 2 pages ») ; un sélecteur permet de voir chaque page.</li>
+  <li>Appuie sur <strong>Fabriquer le PDF</strong>, puis imprime comme une image : Android, Ajuster, A4.</li>
+</ol>
+
+<h3>Une affiche</h3>
+<ol>
+  <li>Passe en mode <strong>Affiche</strong>. Donne la taille finale (par exemple 60 × 84 cm), ou le nombre de feuilles en largeur. L'appli affiche aussitôt le nombre de feuilles nécessaires.</li>
+  <li>Choisis le <strong>recouvrement</strong> : 0, 5 ou 10 mm (5 par défaut) et l'orientation du papier : portrait, paysage ou auto. L'aperçu montre la grille et les numéros A1, A2… sur l'image.</li>
+  <li>Appuie sur <strong>Fabriquer le PDF</strong>. Le fichier contient une page par feuille, et une <strong>page de plan</strong> à la fin.</li>
+  <li>Imprime toutes les pages : Android, Ajuster, A4.</li>
+  <li>Pour assembler :
+    <ul>
+      <li>Les feuilles ont une lettre (rangée, A en haut) et un chiffre (colonne). Par exemple, A1 est en haut à gauche.</li>
+      <li>Coupe sur la <strong>ligne de coupe</strong> imprimée sur la feuille de droite ou du bas. Elle est au milieu du recouvrement.</li>
+      <li>Aligne les <strong>croix</strong> et les <strong>cercles</strong> des deux feuilles. <strong>Jamais le bord du papier</strong> : il peut se décaler d'environ 1 mm.</li>
+      <li>Colle. Consulte la page de plan pour savoir où va chaque feuille.</li>
+    </ul>
+  </li>
+</ol>
+
+<h2>4. En cas de souci</h2>
+<ul>
+  <li><strong>La taille est fausse</strong> : vérifie, dans le menu d'impression d'Android, que tu as bien choisi <strong>Ajuster</strong> et le papier <strong>A4</strong> (ou le papier de ton PDF).</li>
+  <li><strong>Elle est toujours fausse</strong> : refais l'étalonnage avec le chemin que tu utilises, puis la page de contrôle.</li>
+  <li><strong>Le partage échoue</strong> : ouvre Échelle une fois, puis recommence.</li>
+</ul>
+
+<h2>Vie privée</h2>
+<p>Rien n'est envoyé. Les images restent sur ce téléphone. Les infos cachées de la photo sont retirées du PDF.</p>
+
+</main>
+</body>
+</html>

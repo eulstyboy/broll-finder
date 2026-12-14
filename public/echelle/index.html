@@ -18,15 +18,15 @@
 
 <!-- =============== ÉCRAN PRINCIPAL : IMAGE =============== -->
 <main id="ecran-image">
-  <header class="top"><span class="logo">ÉCHEL<i>L</i>E</span><span class="ver">V1 · HORS LIGNE</span></header>
+  <header class="top"><span class="logo">ÉCHEL<i>L</i>E</span><a class="aide-lien" href="mode-emploi.html">Mode d'emploi</a><span class="ver">V1 · HORS LIGNE</span></header>
   <nav class="modes" role="tablist" aria-label="Mode">
-    <button class="mode" role="tab" aria-selected="true" id="mode-image">Image</button>
-    <button class="mode" role="tab" aria-disabled="true" data-bientot="Planche">Planche<small>bientôt</small></button>
-    <button class="mode" role="tab" aria-disabled="true" data-bientot="Affiche">Affiche<small>bientôt</small></button>
+    <button class="mode" role="tab" aria-selected="true" id="mode-image" data-onglet="image" aria-controls="panneau-image">Image</button>
+    <button class="mode" role="tab" aria-selected="false" id="mode-planche" data-onglet="planche" aria-controls="panneau-planche">Planche</button>
+    <button class="mode" role="tab" aria-selected="false" id="mode-affiche" data-onglet="affiche" aria-controls="panneau-affiche">Affiche</button>
   </nav>
-  <p class="soon-note" id="bientot" role="status" hidden></p>
   <button class="profile" id="bandeau-profil" type="button"><span class="dot"></span><span class="ptxt"><span class="p1" id="profil-l1"></span><span class="p2" id="profil-l2"></span></span><span class="chev" aria-hidden="true">›</span></button>
 
+  <div id="panneau-image" role="tabpanel" aria-labelledby="mode-image">
   <!-- 01 Image (accueil : gros bouton ; après choix : ligne miniature) -->
   <div class="sec" id="sec-image">
     <div class="sec-h" id="sec-image-h" hidden><b>01</b><span>Image</span></div>
@@ -41,12 +41,12 @@
   </div>
 
   <div id="reglages" hidden>
-    <!-- 02 Papier -->
-    <div class="sec">
+    <!-- 02 Papier (section partagée : déplacée dans l'onglet actif) -->
+    <div id="slot-papier-image"><div class="sec" id="sec-papier">
       <div class="sec-h"><b>02</b><span>Papier</span><span id="papier-dim"></span></div>
       <div class="chips" id="chips-papier" role="group" aria-label="Format de papier"></div>
       <div class="chips gap" id="bloc-orientation">
-        <div class="seg span2" role="group" aria-label="Orientation">
+        <div class="seg span2" id="seg-orient-papier" role="group" aria-label="Orientation">
           <button type="button" data-orientation="portrait" aria-pressed="true"><span class="pg p"></span>Portrait</button>
           <button type="button" data-orientation="paysage" aria-pressed="false"><span class="pg l"></span>Paysage</button>
         </div>
@@ -58,7 +58,7 @@
         </div>
         <p class="note" id="note-perso">Mini 50 mm · maxi 1000 mm. Le papier réel doit être chargé dans l'imprimante.</p>
       </div>
-    </div>
+    </div></div>
 
     <!-- 03 Taille -->
     <div class="sec" id="sec-taille">
@@ -127,8 +127,145 @@
       </div>
     </div>
   </div>
+  </div><!-- /panneau-image -->
 
-  <div class="foot" id="pied-image">Aucune requête réseau : image, PDF et profils restent sur ce téléphone.</div>
+  <!-- =============== PLANCHE =============== -->
+  <div id="panneau-planche" role="tabpanel" aria-labelledby="mode-planche" hidden>
+    <div class="sec">
+      <div class="sec-h"><b>01</b><span>Images</span><span id="pl-nb"></span></div>
+      <button class="pick" id="pl-btn-choisir" type="button"><span class="plus" aria-hidden="true">+</span><span class="big">Ajouter des images</span><span class="sub">JPEG, PNG ou WebP · plusieurs à la fois</span></button>
+      <p class="msg-erreur" id="pl-msg-image" role="alert" hidden></p>
+      <p class="note" id="pl-note-vide">Depuis la galerie : sélectionner plusieurs photos, puis Partager → Échelle. Rien n'est envoyé.</p>
+      <div id="pl-corps" hidden>
+        <div class="seg" id="pl-mode" role="group" aria-label="Contenu de la planche">
+          <button type="button" data-rep="non" aria-pressed="true">Plusieurs images</button>
+          <button type="button" data-rep="oui" aria-pressed="false">Une image répétée</button>
+        </div>
+        <ul class="pl-liste gap" id="pl-liste" aria-label="Images de la planche"></ul>
+        <div class="grid2 gap">
+          <button class="btn" id="pl-btn-plus" type="button">+ Ajouter</button>
+          <div class="seg" role="group" aria-label="Unité des tailles" id="pl-seg-unite">
+            <button type="button" data-unite="mm" aria-pressed="false">mm</button>
+            <button type="button" data-unite="cm" aria-pressed="true">cm</button>
+          </div>
+        </div>
+        <div id="pl-rep" hidden>
+          <div class="seg gap" id="pl-nombre-mode" role="group" aria-label="Nombre d'exemplaires">
+            <button type="button" data-nb="page" aria-pressed="true">Remplir la page</button>
+            <button type="button" data-nb="n" aria-pressed="false">Nombre précis</button>
+          </div>
+          <label class="field gap" id="champ-pl-n" hidden><span>Nombre d'exemplaires</span><span class="in"><input id="pl-n" inputmode="numeric" enterkeyhint="done" autocomplete="off" pattern="[0-9]*"><span class="u">×</span></span></label>
+          <p class="capa" id="pl-capacite" aria-live="polite"></p>
+        </div>
+      </div>
+    </div>
+
+    <div id="slot-papier-planche"></div>
+
+    <div id="pl-reglages" hidden>
+      <div class="sec">
+        <div class="sec-h"><b>03</b><span>Disposition</span></div>
+        <label class="field" id="champ-pl-esp"><span>Espacement entre les images</span><span class="in"><input id="pl-espacement" inputmode="decimal" enterkeyhint="done" autocomplete="off" pattern="[0-9]*[.,]?[0-9]*"><span class="u">mm</span></span></label>
+        <p class="note">5 mm laisse la place à des traits de coupe complets.</p>
+        <div class="gap">
+          <button class="toggle" id="pl-coupe" type="button" role="switch" aria-checked="true"><span><span class="t1">Traits de coupe</span><span class="t2" id="pl-coupe-sous">Aux quatre coins de chaque image</span></span><span class="sw"></span></button>
+          <button class="toggle" id="pl-optimiser" type="button" role="switch" aria-checked="false"><span><span class="t1">Optimiser</span><span class="t2">Range les plus hautes d'abord, pour gagner de la place</span></span><span class="sw"></span></button>
+          <button class="toggle" id="pl-rotation" type="button" role="switch" aria-checked="false"><span><span class="t1">Rotation</span><span class="t2">Quart de tour si l'image ne tient pas autrement</span></span><span class="sw"></span></button>
+        </div>
+      </div>
+
+      <div class="sec alertes" id="pl-alertes" aria-live="polite"></div>
+
+      <div class="sec" id="pl-sec-apercu">
+        <div class="sec-h"><b>04</b><span>Aperçu</span><span id="pl-apercu-papier"></span></div>
+        <p class="resume-pl" id="pl-message" role="status"></p>
+        <div class="pager" id="pl-pager" role="group" aria-label="Page de la planche" hidden>
+          <button class="btn" id="pl-prec" type="button" aria-label="Page précédente">‹</button>
+          <span id="pl-page-txt"></span>
+          <button class="btn" id="pl-suiv" type="button" aria-label="Page suivante">›</button>
+        </div>
+        <div class="pvwrap">
+          <div id="pl-apercu"></div>
+          <div class="pv-leg"><span><i class="hach" aria-hidden="true"></i> marge de sécurité</span><b>glisser pour déplacer</b></div>
+        </div>
+        <button class="btn wide gap" id="pl-ranger" type="button" hidden>Ranger automatiquement</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =============== AFFICHE =============== -->
+  <div id="panneau-affiche" role="tabpanel" aria-labelledby="mode-affiche" hidden>
+    <div class="sec">
+      <div class="sec-h" id="af-sec-image-h" hidden><b>01</b><span>Image</span></div>
+      <button class="pick" id="af-btn-choisir" type="button"><span class="plus" aria-hidden="true">+</span><span class="big">Choisir une image</span><span class="sub">JPEG, PNG ou WebP · le grand visuel</span></button>
+      <p class="msg-erreur" id="af-msg-image" role="alert" hidden></p>
+      <p class="note" id="af-note-vide">Un grand visuel découpé sur plusieurs feuilles A4 à assembler. Rien n'est envoyé.</p>
+      <div class="imgrow" id="af-ligne-image" hidden>
+        <div class="thumb"><img id="af-vignette" alt="Miniature de l'image choisie"></div>
+        <div class="imgtxt"><div class="n" id="af-img-nom"></div><div class="m" id="af-img-detail"></div></div>
+        <button class="btn small" id="af-btn-changer" type="button">Changer</button>
+      </div>
+    </div>
+
+    <div id="slot-papier-affiche"></div>
+
+    <div id="af-reglages" hidden>
+      <div class="sec">
+        <div class="sec-h"><b>03</b><span>Taille finale</span></div>
+        <div class="seg" role="tablist" aria-label="Mode de taille de l'affiche" id="af-modes">
+          <button type="button" role="tab" data-mode="largeur" aria-selected="true">Largeur</button>
+          <button type="button" role="tab" data-mode="hauteur" aria-selected="false">Hauteur</button>
+          <button type="button" role="tab" data-mode="feuilles" aria-selected="false">Feuilles</button>
+        </div>
+        <div id="af-taille-mesure">
+          <div class="bignum gap" id="af-bignum">
+            <div class="box"><label for="af-saisie" id="af-lib-taille">Largeur</label><input id="af-saisie" class="num" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" pattern="[0-9]*[.,]?[0-9]*"></div>
+            <div class="seg" role="group" aria-label="Unité" id="af-seg-unite">
+              <button type="button" data-unite="mm" aria-pressed="false">mm</button>
+              <button type="button" data-unite="cm" aria-pressed="true">cm</button>
+            </div>
+          </div>
+        </div>
+        <div id="af-taille-feuilles" hidden>
+          <div class="bignum gap" id="af-bignum-f">
+            <div class="box"><label for="af-colonnes">Feuilles en largeur</label><input id="af-colonnes" class="num" type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" pattern="[0-9]*"></div>
+            <div class="seg" role="group" aria-label="Nombre de feuilles"><button type="button" id="af-moins" aria-label="Une feuille de moins">−</button><button type="button" id="af-plus" aria-label="Une feuille de plus">+</button></div>
+          </div>
+        </div>
+        <div class="resume-af" id="af-resume" role="status" aria-live="polite"><b id="af-grille">—</b><span id="af-taille">saisir une taille</span></div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-h"><b>04</b><span>Assemblage</span></div>
+        <p class="lib-champ">Recouvrement</p>
+        <div class="seg" id="af-recouvrement" role="group" aria-label="Recouvrement">
+          <button type="button" data-r="0" aria-pressed="false">0 mm</button>
+          <button type="button" data-r="5" aria-pressed="true">5 mm</button>
+          <button type="button" data-r="10" aria-pressed="false">10 mm</button>
+        </div>
+        <p class="lib-champ gap">Orientation du papier</p>
+        <div class="seg" id="af-orientation" role="group" aria-label="Orientation du papier">
+          <button type="button" data-o="portrait" aria-pressed="false"><span class="pg p"></span>Portrait</button>
+          <button type="button" data-o="paysage" aria-pressed="false"><span class="pg l"></span>Paysage</button>
+          <button type="button" data-o="auto" aria-pressed="true">Auto</button>
+        </div>
+        <p class="note" id="af-note-orient">Auto : l'orientation qui demande le moins de feuilles.</p>
+        <div class="gap">
+          <button class="toggle" id="af-croix" type="button" role="switch" aria-checked="true"><span><span class="t1">Repères en croix</span><span class="t2">Pour aligner les feuilles sans se fier au bord du papier</span></span><span class="sw"></span></button>
+        </div>
+      </div>
+
+      <div class="sec alertes" id="af-alertes" aria-live="polite"></div>
+
+      <div class="sec" id="af-sec-apercu">
+        <div class="sec-h"><b>05</b><span>Aperçu</span><span id="af-apercu-papier"></span></div>
+        <div class="pvwrap"><div id="af-apercu"></div>
+          <div class="pv-leg"><span id="af-leg">lettre = rangée, chiffre = colonne</span><b>A1 en haut à gauche</b></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="foot" id="pied-image">Aucune requête réseau : image, PDF et profils restent sur ce téléphone. <a class="aide-lien" href="mode-emploi.html">Mode d'emploi</a></div>
 
   <!-- Épinglé quand le clavier est ouvert (specs 6.7) -->
   <div class="pinned" id="epingle" hidden>
@@ -258,6 +395,8 @@
 </dialog>
 
 <input type="file" id="fichier-image" accept="image/jpeg,image/png,image/webp" hidden>
+<input type="file" id="fichier-image-affiche" accept="image/jpeg,image/png,image/webp" hidden>
+<input type="file" id="fichier-planche" accept="image/jpeg,image/png,image/webp" multiple hidden>
 <input type="file" id="fichier-import" accept="application/json,.json" hidden>
 
 <script type="module" src="app/main.js"></script>

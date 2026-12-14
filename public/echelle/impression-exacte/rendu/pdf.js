@@ -16,7 +16,9 @@ const OK = new Set(['jpeg', 'png']);
  * @returns {Promise<import('pdf-lib').PDFDocument>}
  */
 export async function rendrePdf(plan, { pdfLib, images = {}, date = new Date() }) {
-  const { PDFDocument, StandardFonts, pushGraphicsState, popGraphicsState, concatTransformationMatrix, drawObject } = pdfLib;
+  const { PDFDocument, StandardFonts, pushGraphicsState, popGraphicsState, concatTransformationMatrix, drawObject,
+    rectangle, clip, endPath, rgb } = pdfLib;
+  const gris = (g) => (Array.isArray(g) ? rgb(g[0], g[1], g[2]) : rgb(g, g, g)); // couleur : 0 = noir, 1 = blanc, ou [r,g,b]
   initialiserDessin(pdfLib);
   const pdf = await PDFDocument.create();
   pdf.setTitle(plan.nomFichier.replace(/\.pdf$/, ''));
@@ -57,14 +59,30 @@ export async function rendrePdf(plan, { pdfLib, images = {}, date = new Date() }
           const emb = await image(el.source);
           const nom = page.node.newXObject('Image', emb.ref);
           const [a, b, c, d, e, f] = matriceImageMm(el.boite, el.orientationExif);
+          // Affiche : `decoupe` (mm papier) = rectangle de decoupe (clip) ; seule cette partie de l'image est visible.
+          // L'image reste incrustee une seule fois (cache `incrustees`) et chaque page n'en montre qu'un morceau.
+          const decoupe = el.decoupe ? [rectangle(el.decoupe.x * PT_PAR_MM, Hpt - (el.decoupe.y + el.decoupe.h) * PT_PAR_MM,
+            el.decoupe.l * PT_PAR_MM, el.decoupe.h * PT_PAR_MM), clip(), endPath()] : [];
           // mm (Y vers le bas) -> pt (y vers le haut) ; l'objet image PDF mesure 1 x 1 dans son repere
-          page.pushOperators(pushGraphicsState(),
+          page.pushOperators(pushGraphicsState(), ...decoupe,
             concatTransformationMatrix(a * PT_PAR_MM, -b * PT_PAR_MM, c * PT_PAR_MM, -d * PT_PAR_MM, e * PT_PAR_MM, Hpt - f * PT_PAR_MM),
             drawObject(nom), popGraphicsState());
           break;
         }
-        case 'ligne': drawLine(page, el.de[0], el.de[1], el.a[0], el.a[1], el.epaisseur ?? 0.2); break;
-        case 'rect': drawRectStroke(page, el.boite.x, el.boite.y, el.boite.l, el.boite.h, el.epaisseur ?? 0.2); break;
+        case 'ligne':
+          if (el.couleur === undefined) drawLine(page, el.de[0], el.de[1], el.a[0], el.a[1], el.epaisseur ?? 0.2);
+          else page.drawLine({ start: { x: el.de[0] * PT_PAR_MM, y: Hpt - el.de[1] * PT_PAR_MM }, end: { x: el.a[0] * PT_PAR_MM, y: Hpt - el.a[1] * PT_PAR_MM },
+            thickness: (el.epaisseur ?? 0.2) * PT_PAR_MM, color: gris(el.couleur) });
+          break;
+        case 'rect':
+          if (el.remplissage === undefined && el.couleur === undefined) drawRectStroke(page, el.boite.x, el.boite.y, el.boite.l, el.boite.h, el.epaisseur ?? 0.2);
+          else page.drawRectangle({ x: el.boite.x * PT_PAR_MM, y: Hpt - (el.boite.y + el.boite.h) * PT_PAR_MM,
+            width: el.boite.l * PT_PAR_MM, height: el.boite.h * PT_PAR_MM,
+            color: el.remplissage === undefined ? undefined : gris(el.remplissage),
+            borderColor: el.couleur === undefined ? undefined : gris(el.couleur), borderWidth: el.couleur === undefined ? 0 : (el.epaisseur ?? 0.2) * PT_PAR_MM });
+          break;
+        case 'cercle': page.drawCircle({ x: el.centre[0] * PT_PAR_MM, y: Hpt - el.centre[1] * PT_PAR_MM, size: el.rayon * PT_PAR_MM,
+          borderWidth: (el.epaisseur ?? 0.2) * PT_PAR_MM, borderColor: gris(el.couleur ?? 0) }); break;
         case 'texte': drawLabel(page, el.texte, el.pos[0], el.pos[1], {
           font: el.gras ? fonts.bold : fonts.regular, size: el.corps ?? 8,
           align: el.ancre === 'milieu' ? 'center' : el.ancre === 'fin' ? 'right' : 'left' }); break;

@@ -14,6 +14,16 @@ export const S = {
   // session
   image: null, mode: 'largeur', texte: '', pourcent: 50, format: '10x15',
   placement: 'centre', libre: null, coupe: false,
+  // onglets : 'image' | 'planche' | 'affiche' ; un resultat (PDF pret) par onglet
+  onglet: 'image', resultats: { image: null, planche: null, affiche: null },
+  planche: {
+    images: {},            // src -> image lue (octets, url, dimensions) ; jamais persiste
+    elements: [],          // { id, src, mode:'largeur'|'hauteur', texte }
+    repetition: false, selection: null, nombre: 'page', nombreTexte: '12',
+    espacement: 5, coupe: true, optimiser: false, rotation: false,
+    positions: {}, page: 0,
+  },
+  affiche: { mode: 'feuilles', texte: '', colonnes: 2, recouvrement: 5, orientation: 'auto', croix: true },
 };
 
 export const profilActif = () => S.profils.find((p) => p.id === S.actif) ?? null;
