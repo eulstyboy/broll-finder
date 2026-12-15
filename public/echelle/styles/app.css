@@ -284,3 +284,7 @@ body.clavier-autre #dock{display:none!important}
 
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 @media (min-width:600px){body{background:#0a0a0a}#app{background:var(--bg);border-left:1px solid var(--line-soft);border-right:1px solid var(--line-soft)}}
+
+/* Bandeau de mise a jour */
+.maj-bandeau{position:fixed;left:var(--s3);right:var(--s3);bottom:var(--s3);z-index:50;display:flex;justify-content:center;align-items:center;gap:var(--s2);min-height:var(--tap);padding:var(--s2) var(--s4);background:var(--surface-2);border:var(--stroke) solid var(--line);border-left:4px solid var(--accent);font-size:var(--t-s)}
+.maj-bandeau button{font:inherit;color:var(--accent);background:none;border:0;min-height:var(--tap);padding:0 var(--s2);text-decoration:underline;cursor:pointer}

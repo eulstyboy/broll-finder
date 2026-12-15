@@ -13,6 +13,7 @@ import { ApercuPlanche, ApercuAffiche } from './apercu-multi.js';
 import { replacerDans } from './apercu-geometrie.js';
 import { pdfEnFichier, peutPartager, telecharger, partagerOuTelecharger, tailleLisible } from './sortie.js';
 import { recupererPartages, aUnPartageEnAttente, ongletPourPartage } from './partage.js';
+import { initMiseAJour } from './mise-a-jour.js';
 import { initEtalonnage, ouvrirEtalonnage } from './etalonnage.js';
 
 let R = null;                 // dernier calcul : image seule
@@ -774,7 +775,10 @@ function init() {
 
   recalculer();
 
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { scope: './' }).catch(() => { /* hors HTTPS : pas d'installation, l'appli marche quand meme */ });
+  initMiseAJour({
+    travailEnCours: () => enCours || !!S.image || S.planche.elements.length > 0 || Object.values(S.resultats).some(Boolean),
+    affichageVersion: (v) => { for (const el of document.querySelectorAll('.ver-sw')) el.textContent = `· ${String(v).slice(0, 6)}`; },
+  });
 
   if (aUnPartageEnAttente()) {
     recupererPartages().then(async (fichiers) => {

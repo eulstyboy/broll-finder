@@ -7,22 +7,35 @@
 import { PT_PAR_MM, ErreurImpression } from '../unites.js';
 import { detecterFormat, matriceImageMm, nettoyerJpeg } from '../exif.js';
 import { initialiserDessin, drawLine, drawRectStroke, drawLabel, drawSquare } from '../dessin/controle.js';
+import { creerRenduVectoriel } from './vectoriel-pdf.js';
 
 const OK = new Set(['jpeg', 'png']);
 
 /**
+ * Les 6 nombres de la matrice `cm` de correction d'une page (espace papier en pt, y vers le haut -> page PDF), pour
+ * qu'un autre moteur PDF applique la meme correction sans recopier la formule : Q = (P − T) / K.
+ * @param {{kx:number, ky:number, tx:number, ty:number}} t  transformation (correction.js), tx/ty en mm
+ * @param {number} hauteurMm  hauteur du papier
+ */
+export function matriceCorrectionPt(t, hauteurMm) {
+  const Hpt = hauteurMm * PT_PAR_MM;
+  return [1 / t.kx, 0, 0, 1 / t.ky, -t.tx * PT_PAR_MM / t.kx, Hpt * (1 - 1 / t.ky) + t.ty * PT_PAR_MM / t.ky];
+}
+
+/**
  * @param {object} plan  PlanDocument
- * @param {{pdfLib:object, images?:Record<string,Uint8Array>, date?:Date}} o  images : octets d'origine par id de source
+ * @param {{pdfLib:object, images?:Record<string,Uint8Array>, vecteurs?:Record<string,object>, calquesMasques?:string[], date?:Date}} o
+ *   images : octets d'origine par id de source ; vecteurs : contenus vectoriels par id (sinon plan.contenus)
  * @returns {Promise<import('pdf-lib').PDFDocument>}
  */
-export async function rendrePdf(plan, { pdfLib, images = {}, date = new Date() }) {
+export async function rendrePdf(plan, { pdfLib, images = {}, vecteurs = {}, calquesMasques = [], date = new Date(), auteur = 'Échelle' }) {
   const { PDFDocument, StandardFonts, pushGraphicsState, popGraphicsState, concatTransformationMatrix, drawObject,
     rectangle, clip, endPath, rgb } = pdfLib;
   const gris = (g) => (Array.isArray(g) ? rgb(g[0], g[1], g[2]) : rgb(g, g, g)); // couleur : 0 = noir, 1 = blanc, ou [r,g,b]
   initialiserDessin(pdfLib);
   const pdf = await PDFDocument.create();
   pdf.setTitle(plan.nomFichier.replace(/\.pdf$/, ''));
-  pdf.setAuthor('Échelle');
+  pdf.setAuthor(auteur);
   pdf.setCreator('impression-exacte');
   pdf.setProducer('pdf-lib');
   pdf.setCreationDate(date); pdf.setModificationDate(date);
@@ -43,16 +56,19 @@ export async function rendrePdf(plan, { pdfLib, images = {}, date = new Date() }
     incrustees.set(id, e);
     return e;
   }
+  let vec = null; // cree a la premiere rencontre d'un element vectoriel : un PDF d'images reste identique a l'octet pres
+  const contenuVectoriel = (id) => {
+    const c = vecteurs[id] ?? plan.contenus?.[id];
+    if (!c) throw new ErreurImpression('contenu-absent', `Contenu vectoriel « ${id} » manquant.`);
+    return c;
+  };
 
   for (const p of plan.pages) {
     const { papier: pa, transfo: t } = p;
     const page = pdf.addPage([pa.largeur * PT_PAR_MM, pa.hauteur * PT_PAR_MM]);
     const Hpt = pa.hauteur * PT_PAR_MM;
     // Correction : espace « intention » (papier, y vers le haut, en pt) -> page PDF. Voir correction.js.
-    if (p.corrige) {
-      page.pushOperators(pushGraphicsState(), concatTransformationMatrix(
-        1 / t.kx, 0, 0, 1 / t.ky, -t.tx * PT_PAR_MM / t.kx, Hpt * (1 - 1 / t.ky) + t.ty * PT_PAR_MM / t.ky));
-    }
+    if (p.corrige) page.pushOperators(pushGraphicsState(), concatTransformationMatrix(...matriceCorrectionPt(t, pa.hauteur)));
     for (const el of p.elements) {
       switch (el.type) {
         case 'image': {
@@ -66,6 +82,20 @@ export async function rendrePdf(plan, { pdfLib, images = {}, date = new Date() }
           // mm (Y vers le bas) -> pt (y vers le haut) ; l'objet image PDF mesure 1 x 1 dans son repere
           page.pushOperators(pushGraphicsState(), ...decoupe,
             concatTransformationMatrix(a * PT_PAR_MM, -b * PT_PAR_MM, c * PT_PAR_MM, -d * PT_PAR_MM, e * PT_PAR_MM, Hpt - f * PT_PAR_MM),
+            drawObject(nom), popGraphicsState());
+          break;
+        }
+        case 'vectoriel': {
+          // Meme pose qu'une image : un tampon (Form XObject) incruste une fois, place par une matrice, decoupe en option.
+          // Repere du tampon = mm du contenu (y vers le bas) ; `origine` = point de la feuille (mm) ou tombe son (0, 0).
+          vec ??= creerRenduVectoriel(pdf, pdfLib);
+          const f = await vec.forme(el.source, contenuVectoriel(el.source), { echelle: el.echelle ?? 1, calquesMasques });
+          const nom = page.node.newXObject('Form', f.ref);
+          const [ox, oy] = el.origine;
+          const decoupe = el.decoupe ? [rectangle(el.decoupe.x * PT_PAR_MM, Hpt - (el.decoupe.y + el.decoupe.h) * PT_PAR_MM,
+            el.decoupe.l * PT_PAR_MM, el.decoupe.h * PT_PAR_MM), clip(), endPath()] : [];
+          page.pushOperators(pushGraphicsState(), ...decoupe,
+            concatTransformationMatrix(PT_PAR_MM, 0, 0, -PT_PAR_MM, ox * PT_PAR_MM, Hpt - oy * PT_PAR_MM),
             drawObject(nom), popGraphicsState());
           break;
         }
@@ -92,6 +122,7 @@ export async function rendrePdf(plan, { pdfLib, images = {}, date = new Date() }
     }
     if (p.corrige) page.pushOperators(popGraphicsState());
   }
+  vec?.finaliser();
   return pdf;
 }
 

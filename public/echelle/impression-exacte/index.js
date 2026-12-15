@@ -8,8 +8,14 @@ export { positionner, ANCRES } from './placement.js';
 export { transformation, zoneVisible, tailleMax, retrait, rect, MARGE_SECURITE_DEFAUT } from './correction.js';
 export { creerProfil, profilDepuisReleves, PROFIL_TANGO_X, REGLE, RELEVES_TANGO_X, analyserReleves, blancsDepuisReleves, exporterReglages, importerReglages, migrer } from './profil.js';
 export { nomFichier } from './nom-fichier.js';
-export { composerImageSeule, composerControle, traitsDeCoupe } from './plan.js';
-export { rendrePdf, rendrePdfOctets } from './rendu/pdf.js';
+export { composerImageSeule, composerVectoriel, composerControle, traitsDeCoupe } from './plan.js';
+// Contenu vectoriel : constructeurs et outils sous l'espace de noms `vectoriel` (ligne, arc, couronne, groupe...),
+// les plus utiles aussi en direct.
+export * as vectoriel from './vectoriel.js';
+export { contenuVectoriel, boiteEnglobante, aplatir, arcEnBeziers, erreurArcUnite, segmentsArc, developperTroncDeCone,
+  coteLineaire, coteArc, TOLERANCE_ARC, TOLERANCE_ARC_MAX } from './vectoriel.js';
+export { contenuVersSvg } from './rendu/svg.js';
+export { rendrePdf, rendrePdfOctets, matriceCorrectionPt } from './rendu/pdf.js';
 export { composerPlanche, validerPlanche, capaciteRepetition, rangerEtageres, grilleRepetition, rangerRepetition,
   traitsDeCoupePlanche, orientationTournee, messagePages, ESPACEMENT_DEFAUT, TRAIT_COUPE, ESPACEMENT_TRAITS_COMPLETS } from './planche.js';
 export { composerAffiche, estimerAffiche, capaciteGrille, comparerRecouvrements, capaciteAxe, feuillesNecessaires, repartir,

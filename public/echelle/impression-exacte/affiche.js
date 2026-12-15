@@ -19,6 +19,7 @@ import { orientationEchangeLesCotes } from './exif.js';
 import { transformation, zoneVisible, retrait, rect, MARGE_SECURITE_DEFAUT } from './correction.js';
 import { papier as papierNomme, papierPersonnalise } from './papiers.js';
 import { SEUIL_PPP_DEFAUT } from './nettete.js';
+import { aplatir, boiteDessins } from './vectoriel.js';
 
 export const RECOUVREMENT_DEFAUT = 5;           // mm
 export const RECOUVREMENTS = Object.freeze([0, 5, 10]); // choix proposes par l'interface (le moteur accepte 0..20)
@@ -95,6 +96,45 @@ function pixelsAffiches(source) {
   return { exif, l: ech ? source.hauteurPx : source.largeurPx, h: ech ? source.largeurPx : source.hauteurPx };
 }
 
+/**
+ * Ce que l'on decoupe : une image (pixels) ou un contenu VECTORIEL (mm reels). Pour un contenu vectoriel, le
+ * « visuel » est la boite du dessin (geometrie a l'echelle s) agrandie de m = demi-trait le plus epais sur chaque
+ * bord : aucun trait ne depasse, et les epaisseurs restent reelles quelle que soit l'echelle.
+ */
+function visuelAffiche({ source, contenu, contenuId }) {
+  if (contenu) {
+    const { dessins } = aplatir(contenu);
+    const bg = boiteDessins(dessins, false), traitMax = boiteDessins(dessins, true).traitMax;
+    return { vectoriel: true, id: contenuId ?? contenu.id ?? 'vectoriel', contenu, bg, m: traitMax / 2, ratio: (bg.l + traitMax) / (bg.h + traitMax), exif: 1 };
+  }
+  const px = pixelsAffiches(source);
+  return { vectoriel: false, ...px, ratio: px.l / px.h };
+}
+
+/** Taille finale d'un contenu vectoriel : echelle s, puis L = bg.l·s + 2m. Cible par defaut : taille reelle. */
+function tailleVectorielle(cible, g, v) {
+  const exige = (ok, msg) => { if (!ok) throw new ErreurImpression('taille-invalide', msg); };
+  const m2 = 2 * v.m, { bg } = v;
+  let s;
+  switch (cible?.mode ?? 'reel') {
+    case 'reel': s = 1; break;
+    case 'echelle': exige(cible.valeur > 0, 'Échelle invalide.'); s = cible.valeur; break;
+    case 'largeur': exige(cible.valeur > m2 && bg.l > 0, 'Largeur finale invalide.'); s = (cible.valeur - m2) / bg.l; break;
+    case 'hauteur': exige(cible.valeur > m2 && bg.h > 0, 'Hauteur finale invalide.'); s = (cible.valeur - m2) / bg.h; break;
+    case 'feuilles': {
+      const { colonnes: nc, lignes: nr } = cible;
+      exige(Number.isInteger(nc) && nc >= 1 && nc <= 50, 'Nombre de feuilles en largeur : un entier entre 1 et 50.');
+      exige(nr === undefined || (Number.isInteger(nr) && nr >= 1 && nr <= 50), 'Nombre de feuilles en hauteur : un entier entre 1 et 50.');
+      s = bg.l > 0 ? (capaciteAxe(nc, g.Ax, g.p) - m2) / bg.l : Infinity;
+      if (nr !== undefined && bg.h > 0) s = Math.min(s, (capaciteAxe(nr, g.Ay, g.p) - m2) / bg.h);
+      exige(s > 0 && Number.isFinite(s), 'Grille trop petite pour ce dessin.');
+      break;
+    }
+    default: throw new ErreurImpression('taille-invalide', 'Cible vectorielle : { mode: "reel" | "echelle" | "largeur" | "hauteur" | "feuilles" }.');
+  }
+  return { l: bg.l * s + m2, h: bg.h * s + m2, s };
+}
+
 /** Le meme papier, tourne d'un quart de tour (A4 portrait <-> A4 paysage ; perso : cotes echanges). */
 export function papierTourne(p) {
   if (p.nom === 'perso') return papierPersonnalise(p.hauteur, p.largeur);
@@ -121,7 +161,8 @@ function verifierOptions({ recouvrement, margeSecurite }) {
 }
 
 /** Taille finale (mm) pour une cible, sur une geometrie donnee (la cible « feuilles » depend du papier). */
-function tailleFinale(cible, ratio, g) {
+function tailleFinale(cible, ratio, g, v) {
+  if (v?.vectoriel) return tailleVectorielle(cible, g, v);
   const exige = (ok, msg) => { if (!ok) throw new ErreurImpression('taille-invalide', msg); };
   switch (cible?.mode) {
     case 'largeur': exige(cible.valeur > 0, 'Largeur finale invalide.'); return { l: cible.valeur, h: cible.valeur / ratio };
@@ -138,14 +179,14 @@ function tailleFinale(cible, ratio, g) {
   }
 }
 
-function evaluer(g, cible, ratio) {
+function evaluer(g, cible, ratio, v) {
   if (g.sure.l <= 0 || g.Ay <= 0) throw new ErreurImpression('zone-vide', `Il ne reste aucune place utile sur ${g.papier.libelle}.`);
   if (g.Ax - 2 * g.p <= EPS || g.Ay - 2 * g.p <= EPS) {
     throw new ErreurImpression('zone-trop-petite', `${g.papier.libelle} est trop petit pour une affiche avec ce recouvrement.`);
   }
-  const { l, h } = tailleFinale(cible, ratio, g);
+  const { l, h, s } = tailleFinale(cible, ratio, g, v);
   const colonnes = feuillesNecessaires(l, g.Ax, g.p), lignes = feuillesNecessaires(h, g.Ay, g.p);
-  return { g, l, h, colonnes, lignes, total: colonnes * lignes };
+  return { g, l, h, s, colonnes, lignes, total: colonnes * lignes };
 }
 
 const libelleOrientation = (p) => (p.orientation === 'paysage' ? 'paysage' : 'portrait');
@@ -173,30 +214,31 @@ export function netteteAffiche({ pxL, pxH, l, h, seuil = SEUIL_PPP_DEFAUT }) {
  * @returns {{colonnes:number, lignes:number, total:number, message:string, papier:object, orientation:string,
  *   tailleFinale:{l:number,h:number}, ppp:number, distanceVue:number, candidats:object[]}}
  */
-export function estimerAffiche({ papier, orientation, source, cible, profil = null, recouvrement = RECOUVREMENT_DEFAUT,
+export function estimerAffiche({ papier, orientation, source, contenu, contenuId, cible, profil = null, recouvrement = RECOUVREMENT_DEFAUT,
   margeSecurite = MARGE_SECURITE_DEFAUT, croix = true, seuilPpp = SEUIL_PPP_DEFAUT }) {
   verifierOptions({ recouvrement, margeSecurite });
-  const px = pixelsAffiches(source);
-  const ratio = px.l / px.h;
+  const v = visuelAffiche({ source, contenu, contenuId });
+  const px = v;
+  const ratio = v.ratio;
   let papiers;
   if (orientation === 'auto') papiers = [papier, papierTourne(papier)];
   else if (orientation === 'portrait' || orientation === 'paysage') {
     papiers = [libelleOrientation(papier) === orientation || papier.largeur === papier.hauteur ? papier : papierTourne(papier)];
   } else papiers = [papier];
 
-  const candidats = papiers.map((pa) => evaluer(geometrie(pa, profil, margeSecurite, recouvrement, croix), cible, ratio));
+  const candidats = papiers.map((pa) => evaluer(geometrie(pa, profil, margeSecurite, recouvrement, croix), cible, ratio, v));
   // Choix : le moins de feuilles ; a egalite, la plus grande affiche (cible « feuilles »), puis le papier tel que donne.
   const best = candidats.reduce((a, b) => (b.total < a.total || (b.total === a.total && b.l > a.l + 0.05) ? b : a));
-  const n = netteteAffiche({ pxL: px.l, pxH: px.h, l: best.l, h: best.h, seuil: seuilPpp });
+  const n = v.vectoriel ? { ppp: null, distanceVue: null } : netteteAffiche({ pxL: px.l, pxH: px.h, l: best.l, h: best.h, seuil: seuilPpp });
   const pa = best.g.papier;
   return {
     colonnes: best.colonnes, lignes: best.lignes, total: best.total,
     message: Number.isFinite(best.total) ? messageGrille(best.colonnes, best.lignes, pa) : 'Trop de feuilles',
     papier: pa, orientation: libelleOrientation(pa), tailleFinale: { l: best.l, h: best.h },
-    ppp: n.ppp, distanceVue: n.distanceVue,
+    ppp: n.ppp, distanceVue: n.distanceVue, ...(v.vectoriel ? { echelle: best.s } : {}),
     candidats: candidats.map((c) => ({ orientation: libelleOrientation(c.g.papier), colonnes: c.colonnes, lignes: c.lignes, total: c.total,
       tailleFinale: { l: c.l, h: c.h } })),
-    _interne: { best, px, ratio },
+    _interne: { best, px, ratio, v },
   };
 }
 
@@ -271,7 +313,9 @@ export function composerAffiche(o) {
   const { source, profil = null, recouvrement: r = RECOUVREMENT_DEFAUT, margeSecurite = MARGE_SECURITE_DEFAUT,
     croix = true, pageDePlan = true, seuilPpp = SEUIL_PPP_DEFAUT } = o;
   const est = estimerAffiche({ ...o, recouvrement: r, margeSecurite, croix, seuilPpp });
-  const { best, px } = est._interne;
+  const { best, px, v: vis } = est._interne;
+  // Contenu vectoriel : echelle s et position de son origine pour que sa boite (trait compris) tombe en (x, y)
+  const posVec = (x, y, s, sTrait = 1) => [x + sTrait * vis.m - vis.bg.x * s, y + sTrait * vis.m - vis.bg.y * s];
   const { g, l: L, h: H, colonnes: nc, lignes: nr, total: N } = best;
   if (!Number.isFinite(N) || N > FEUILLES_MAX) {
     throw new ErreurImpression('trop-de-feuilles', `${Number.isFinite(N) ? N : 'Trop de'} feuilles : au-delà de ${FEUILLES_MAX}, choisissez une taille plus petite ou un plus grand papier.`, { total: N });
@@ -304,8 +348,9 @@ export function composerAffiche(o) {
       const ox = imgX - u0, oy = imgY - v0; // affiche (u, v) -> feuille (u + ox, v + oy)
       const decoupe = rect(imgX, imgY, imprime.l, imprime.h);
 
-      const elements = [{ type: 'image', id: nom, source: source.id, orientationExif: px.exif,
-        boite: rect(ox, oy, L, H), decoupe }];
+      const elements = [vis.vectoriel
+        ? { type: 'vectoriel', id: nom, source: vis.id, echelle: best.s, origine: posVec(ox, oy, best.s), boite: rect(ox, oy, L, H), decoupe }
+        : { type: 'image', id: nom, source: source.id, orientationExif: px.exif, boite: rect(ox, oy, L, H), decoupe }];
       // lignes de raccord, sur toute la zone sure (pour couper a la regle)
       const xs0 = sure.x, xs1 = sure.x + sure.l, ys0 = sure.y, ys1 = sure.y + sure.h;
       if (cote.gauche) elements.push(...trait([ox + bx[j], ys0], [ox + bx[j], ys1], 'raccord', { cote: 'gauche', action: 'couper' }));
@@ -339,8 +384,10 @@ export function composerAffiche(o) {
 
   // Avertissements
   const avertissements = [...t.avertissements];
-  const net = netteteAffiche({ pxL: px.l, pxH: px.h, l: L, h: H, seuil: seuilPpp });
+  const net = vis.vectoriel ? { ppp: null, distanceVue: null, distanceVueTexte: null, avertissements: [] }
+    : netteteAffiche({ pxL: px.l, pxH: px.h, l: L, h: H, seuil: seuilPpp });
   avertissements.push(...net.avertissements);
+  if (vis.vectoriel) avertissements.push(...aplatir(vis.contenu, { echelle: best.s }).avertissements);
   if (N > FEUILLES_NOMBREUSES) {
     avertissements.push({ code: 'feuilles-nombreuses', details: { total: N },
       message: `${N} feuilles : c'est beaucoup à assembler. Un papier plus grand ou une taille plus petite en demanderait moins.` });
@@ -361,6 +408,7 @@ export function composerAffiche(o) {
     ordre: feuilles.map((f) => f.nom), feuilles, candidats: est.candidats,
     // Budget d'erreur : ±0,3 % sur k (lecture d'une regle de 180 mm au demi-mm) -> erreur possible sur la taille totale
     incertitudeTotale: { l: 0.003 * L, h: 0.003 * H },
+    ...(vis.vectoriel ? { echelle: best.s, boiteDessin: { l: vis.bg.l * best.s, h: vis.bg.h * best.s }, demiTrait: vis.m } : {}),
   };
 
   const plan = {
@@ -368,14 +416,18 @@ export function composerAffiche(o) {
     nomFichier: `echelle_affiche_${fmtCm(L)}x${fmtCm(H)}cm_${nc}x${nr}_${papier.fichier}.pdf`,
     pages, avertissements, resume,
   };
-  if (pageDePlan) pages.push(pagePlan({ papier, t, zone, sure, L, H, nc, nr, N, r, feuilles, source, exif: px.exif, profil, rx, ry, titre }));
+  if (vis.vectoriel) plan.contenus = { [vis.id]: vis.contenu };
+  const miniature = (mini, s) => (vis.vectoriel
+    ? { type: 'vectoriel', id: 'plan', source: vis.id, echelle: best.s * s, origine: posVec(mini.x, mini.y, best.s * s, s), boite: mini, role: 'miniature' }
+    : { type: 'image', id: 'plan', source: source.id, orientationExif: px.exif, boite: mini, role: 'miniature' });
+  if (pageDePlan) pages.push(pagePlan({ papier, t, zone, sure, L, H, nc, nr, N, r, feuilles, miniature, profil, rx, ry, titre }));
   return plan;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
 // Page de plan : miniature de l'affiche, grille numerotee, taille finale, ordre d'assemblage.
 
-function pagePlan({ papier, t, zone, sure, L, H, nc, nr, N, r, feuilles, source, exif, profil, rx, ry, titre }) {
+function pagePlan({ papier, t, zone, sure, L, H, nc, nr, N, r, feuilles, miniature, profil, rx, ry, titre }) {
   const el = [];
   const mmTxt = (v) => formaterFr(v, 1);
   const egal = rx.mode === 'egal' && ry.mode === 'egal';
@@ -408,7 +460,7 @@ function pagePlan({ papier, t, zone, sure, L, H, nc, nr, N, r, feuilles, source,
   const bo = rect(sure.x, hautBoite, sure.l, basBoite - hautBoite - lh * 3);
   const s = Math.min(bo.l / L, bo.h / H);
   const mini = rect(bo.x + (bo.l - L * s) / 2, bo.y + (bo.h - H * s) / 2, L * s, H * s);
-  el.push({ type: 'image', id: 'plan', source: source.id, orientationExif: exif, boite: mini, role: 'miniature' });
+  el.push(miniature(mini, s));
   const corpsNom = Math.max(5, Math.min(10, (Math.min(rx.parts[0], ry.parts[0]) * s * PT_PAR_MM) / 3));
   for (const f of feuilles) {
     const c = rect(mini.x + f.visible.x * s, mini.y + f.visible.y * s, f.visible.l * s, f.visible.h * s);

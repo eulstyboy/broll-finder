@@ -7,6 +7,7 @@ import { resoudreTaille } from './taille.js';
 import { positionner } from './placement.js';
 import { evaluerNettete, SEUIL_PPP_DEFAUT } from './nettete.js';
 import { nomFichier } from './nom-fichier.js';
+import { aplatir, boiteDessins } from './vectoriel.js';
 
 const pagePlan = (papier, t, elements) => ({
   papier, transfo: { kx: t.kx, ky: t.ky, tx: t.tx, ty: t.ty }, corrige: t.corrige,
@@ -68,6 +69,43 @@ export function composerImageSeule({ papier, source, requete, profil = null, pla
     pages: [pagePlan(papier, t, elements)],
     avertissements: [...t.avertissements, ...avPlace, ...avNet],
     resume: { l, h, x: boite.x, y: boite.y, ppp, taillePdf: { l: l / t.kx, h: h / t.ky }, correction: { kx: t.kx, ky: t.ky } },
+  };
+}
+
+/**
+ * Un contenu VECTORIEL (patron, gabarit) a taille reelle : meme zone, meme placement, meme correction qu'une image.
+ * La boite placee est celle du dessin trait compris (un trait de bord ne doit pas sortir de la zone imprimable).
+ * @param {object} o
+ * @param {object} o.papier
+ * @param {object} o.contenu        contenuVectoriel (vectoriel.js), en mm reels
+ * @param {string} [o.id]           cle du contenu dans plan.contenus
+ * @param {object|null} [o.profil]
+ * @param {object} [o.placement]    { ancre } ou { libre:{x,y} } (coin haut-gauche de la boite, trait compris)
+ * @param {number} [o.echelle]      1 = taille reelle (defaut) ; les epaisseurs de trait restent reelles
+ * @param {number} [o.margeSecurite]
+ */
+export function composerVectoriel({ papier, contenu, id = 'vectoriel', profil = null, placement = { ancre: 'centre' },
+  margeSecurite = MARGE_SECURITE_DEFAUT, echelle = 1, prefixe = 'echelle' }) {
+  const t = transformation(profil, papier);
+  const zone = zoneVisible(papier, t);
+  const { dessins, avertissements: avVec } = aplatir(contenu, { echelle });
+  const bt = boiteDessins(dessins, true), bg = boiteDessins(dessins, false);
+  if (bt.l > zone.l + 1e-6 || bt.h > zone.h + 1e-6) {
+    throw new ErreurImpression('trop-grande',
+      `Le dessin (${fmtMm(bt.l)} × ${fmtMm(bt.h)} mm) ne tient pas sur ${papier.libelle} : la zone imprimable fait ${fmtMm(zone.l)} × ${fmtMm(zone.h)} mm. `
+      + 'Tournez-le, prenez un papier plus grand, ou passez en affiche.', { demande: { l: bt.l, h: bt.h }, zone });
+  }
+  const { boite, avertissements: avPlace } = positionner({ l: bt.l, h: bt.h }, placement, papier, zone, margeSecurite);
+  const origine = [boite.x - bt.x, boite.y - bt.y];
+  const elements = [{ type: 'vectoriel', source: id, echelle, origine, boite }];
+  return {
+    version: 1, type: 'vectoriel',
+    nomFichier: nomFichier({ l: bg.l, h: bg.h, papier, prefixe }),
+    contenus: { [id]: contenu },
+    pages: [pagePlan(papier, t, elements)],
+    avertissements: [...t.avertissements, ...avPlace.map((a) => ({ ...a, message: a.message.replace('L\'image', 'Le dessin') })), ...avVec],
+    resume: { l: bg.l, h: bg.h, origine, boite, boiteDessin: { x: origine[0] + bg.x, y: origine[1] + bg.y, l: bg.l, h: bg.h },
+      traitMax: bt.traitMax, correction: { kx: t.kx, ky: t.ky }, taillePdf: { l: bg.l / t.kx, h: bg.h / t.ky } },
   };
 }
 

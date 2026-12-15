@@ -1,7 +1,7 @@
 // Service worker d'Échelle : cache complet (hors ligne total) + réception des images partagées depuis Android.
 // Aucune requête réseau hors du téléchargement initial des fichiers listés ci-dessous.
 // VERSION est recalculée par « npm run sceller » (empreinte des fichiers) ; `npm test` échoue si elle est périmée.
-const VERSION = 'ce8273d430d1';
+const VERSION = 'c33f17464ebc';
 const CACHE = `echelle-${VERSION}`;
 const FICHIERS = [
   "./",
@@ -16,6 +16,7 @@ const FICHIERS = [
   "app/etat.js",
   "app/lecture-image.js",
   "app/main.js",
+  "app/mise-a-jour.js",
   "app/partage.js",
   "app/sortie.js",
   "app/stockage.js",
@@ -37,8 +38,11 @@ const FICHIERS = [
   "impression-exacte/planche.js",
   "impression-exacte/profil.js",
   "impression-exacte/rendu/pdf.js",
+  "impression-exacte/rendu/svg.js",
+  "impression-exacte/rendu/vectoriel-pdf.js",
   "impression-exacte/taille.js",
   "impression-exacte/unites.js",
+  "impression-exacte/vectoriel.js",
   "index.html",
   "manifest.webmanifest",
   "mode-emploi.html",
@@ -60,6 +64,11 @@ self.addEventListener('activate', (e) => {
     for (const nom of await caches.keys()) if (nom.startsWith('echelle-') && nom !== CACHE && nom !== CACHE_PARTAGE) await caches.delete(nom);
     await self.clients.claim();
   })());
+});
+
+self.addEventListener('message', (e) => {
+  if (e.data?.type === 'version') e.source?.postMessage({ type: 'version', version: VERSION });
+  if (e.data?.type === 'skipWaiting') self.skipWaiting();
 });
 
 self.addEventListener('fetch', (e) => {
