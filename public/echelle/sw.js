@@ -1,7 +1,7 @@
 // Service worker d'Échelle : cache complet (hors ligne total) + réception des images partagées depuis Android.
 // Aucune requête réseau hors du téléchargement initial des fichiers listés ci-dessous.
 // VERSION est recalculée par « npm run sceller » (empreinte des fichiers) ; `npm test` échoue si elle est périmée.
-const VERSION = 'c33f17464ebc';
+const VERSION = '1618bffdd06b';
 const CACHE = `echelle-${VERSION}`;
 const FICHIERS = [
   "./",
@@ -12,11 +12,14 @@ const FICHIERS = [
   "app/calcul-affiche.js",
   "app/calcul-planche.js",
   "app/calcul.js",
+  "app/etalonnage-calcul.js",
   "app/etalonnage.js",
   "app/etat.js",
   "app/lecture-image.js",
   "app/main.js",
+  "app/messages.js",
   "app/mise-a-jour.js",
+  "app/nav.js",
   "app/partage.js",
   "app/sortie.js",
   "app/stockage.js",
@@ -46,9 +49,7 @@ const FICHIERS = [
   "index.html",
   "manifest.webmanifest",
   "mode-emploi.html",
-  "polices/IBMPlexMono-Medium.woff2",
-  "polices/IBMPlexMono-Regular.woff2",
-  "polices/IBMPlexMono-SemiBold.woff2",
+  "polices/Inter-latin-variable.woff2",
   "styles/app.css",
   "styles/mode-emploi.css",
   "vendor/pdf-lib.esm.min.js"

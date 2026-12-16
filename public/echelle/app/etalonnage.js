@@ -1,153 +1,53 @@
-// Écran Étalonnage : profils, page d'étalonnage (PDF V0), saisie des 4 mesures, contrôle 10 cm, export / import JSON, réglages.
+// Etalonnage guide (4 ecrans), « Mon imprimante » et Reglages. Tout est local ; aucune requete reseau.
+// Calcul pur dans etalonnage-calcul.js ; moteur impression-exacte inchange.
 import {
-  analyserReleves, creerProfil, composerControle, papier, rendrePdfOctets, PROFIL_TANGO_X, ErreurImpression,
-  MARGE_SECURITE_DEFAUT, SEUIL_PPP_DEFAUT,
+  analyserReleves, creerProfil, composerControle, papier, rendrePdfOctets, ErreurImpression,
 } from '../impression-exacte/index.js';
-import { S, $, fr, fixe, filtrerNombre, profilActif, sauver, notifier } from './etat.js';
+import { S, $, fr, fixe, filtrerNombre, profilActif, sauver, notifier, stock } from './etat.js';
 import { lireNombre } from './calcul.js';
-import { exporter, importer } from './stockage.js';
+import { exporter, importer, marquerPremierLancementVu } from './stockage.js';
 import { pdfEnFichier, partagerOuTelecharger, telecharger } from './sortie.js';
-import { versEtalonnage } from './main.js';
+import { verifierLongueurs, verifierLongueur, profilDepuisLongueurs } from './etalonnage-calcul.js';
 
 const SERVICES = { android: 'Android', hpsmart: 'HP Smart' };
 const MODES = { ajuster: 'Ajuster', remplir: 'Remplir' };
 const URL_PAGE = 'etalonnage/echelle_etalonnage_A4.pdf';
 const CHAMPS = ['xA0', 'xA18', 'yB0', 'yB18'];
-let cbRetour = () => {};
+const NOM_PAR_DEFAUT = 'Mon imprimante';
 
-export const ouvrirEtalonnage = (o) => versEtalonnage(o);
+let nav = null;
 
-function schema(id, haut, lib0, lib18, bord, legende) {
-  const el = $(id);
-  el.innerHTML = `<svg viewBox="0 0 210 76" role="img" aria-label="${legende}">
-    <rect x="0" y="0" width="210" height="76" fill="#f2efe6"/>
-    <line x1="17" y1="46" x2="192" y2="46" stroke="#111" stroke-width="6" stroke-dasharray="0.7 9.02"/>
-    <line x1="17" y1="46" x2="192" y2="46" stroke="#111" stroke-width="0.8"/>
-    <line x1="17" y1="38" x2="17" y2="58" stroke="#ff5a1f" stroke-width="1.4"/>
-    <line x1="192" y1="38" x2="192" y2="58" stroke="#ff5a1f" stroke-width="1.4"/>
-    <line x1="0" y1="14" x2="17" y2="14" stroke="#ff5a1f" stroke-width="1.2"/>
-    <line x1="0" y1="26" x2="192" y2="26" stroke="#ff5a1f" stroke-width="1.2"/>
-    <line x1="17" y1="14" x2="17" y2="38" stroke="#ff5a1f" stroke-width=".6" stroke-dasharray="2 2"/>
-    <line x1="192" y1="26" x2="192" y2="38" stroke="#ff5a1f" stroke-width=".6" stroke-dasharray="2 2"/>
-    <rect x="0" y="0" width="2.5" height="76" fill="#111"/>
-    <text x="21" y="12" font-size="10" fill="#111" font-weight="600">${lib0}</text>
-    <text x="90" y="23" font-size="10" fill="#111" font-weight="600">${lib18}</text>
-    <text x="8" y="70" font-size="9" fill="#111">${bord}</text>
-    <text x="22" y="56" font-size="9" fill="#111">0</text>
-    <text x="192" y="56" font-size="9" fill="#111" text-anchor="end">18 cm</text>
-  </svg><figcaption></figcaption>`;
-  el.querySelector('figcaption').textContent = haut;
+export const estEtalonne = (p) => !!p && p.source !== 'brouillon';
+export const libelleChemin = (p) => `${SERVICES[p.chemin.service]} · ${MODES[p.chemin.mode]}`;
+
+function message(el, texte, { erreur = false } = {}) {
+  el.hidden = !texte;
+  const g = el.querySelector('.g'); if (g) g.textContent = texte ?? '';
+  el.classList.toggle('erreur', erreur);
 }
 
-/* ---------- liste des profils ---------- */
-function rendreProfils() {
-  const liste = $('liste-profils');
-  liste.textContent = '';
-  const ajouter = (id, a, b, r1, r2) => {
-    const it = document.createElement('button');
-    it.type = 'button'; it.className = 'pitem'; it.setAttribute('role', 'radio'); it.setAttribute('aria-checked', String(S.actif === id));
-    it.innerHTML = '<span class="rd"></span><span class="tx"><span class="a"></span><span class="b"></span></span><span class="r"></span>';
-    it.querySelector('.a').textContent = a; it.querySelector('.b').textContent = b;
-    it.querySelector('.r').append(document.createTextNode(r1), document.createElement('br'), document.createTextNode(r2));
-    it.addEventListener('click', () => { S.actif = id; sauver(); notifier(); rendreEtalonnage(); });
-    liste.append(it);
-  };
-  for (const p of S.profils) {
-    const etalonne = p.source !== 'brouillon';
-    ajouter(p.id, p.nom, `${SERVICES[p.chemin.service]} · ${MODES[p.chemin.mode]} · ${p.papierReference}`,
-      etalonne ? `×${fixe(1 / p.kx, 3)}` : 'non étalonné', etalonne ? `×${fixe(1 / p.ky, 3)}` : '');
+/* ======================================================================================================
+   ETALONNAGE GUIDE
+   ====================================================================================================== */
+function calculer() {
+  const r = verifierLongueurs($('cal-haut').value, $('cal-gauche').value);
+  // champs vides : on le dit aussi (pas seulement les valeurs hors bornes)
+  for (const [champ, err, v] of [[$('champ-haut'), $('err-haut'), r.haut], [$('champ-gauche'), $('err-gauche'), r.gauche]]) {
+    champ.classList.toggle('err', !v.ok);
+    err.hidden = v.ok; err.textContent = v.ok ? '' : v.message;
   }
-  ajouter(null, 'Sans correction', 'Impression telle quelle, sans profil', '×1,000', '×1,000');
-  $('nb-profils').textContent = String(S.profils.length);
-  $('btn-restaurer-tango').hidden = S.profils.some((p) => p.id === PROFIL_TANGO_X.id);
-}
-
-function rendreEtalonnage() {
-  rendreProfils();
-  const p = profilActif();
-  $('bloc-profil').hidden = !p;
-  $('btn-supprimer').hidden = !p;
-  if (p) {
-    if (document.activeElement !== $('p-nom')) $('p-nom').value = p.nom;
-    for (const b of $('seg-service').children) b.setAttribute('aria-pressed', String(b.dataset.service === p.chemin.service));
-    for (const b of $('seg-mode').children) b.setAttribute('aria-pressed', String(b.dataset.mode === p.chemin.mode));
-    $('chemin-texte').textContent = `par ${SERVICES[p.chemin.service]}, en « ${MODES[p.chemin.mode]} »`;
-  }
-  if (document.activeElement !== $('r-marge')) $('r-marge').value = fr(S.prefs.margeSecurite, 1);
-  if (document.activeElement !== $('r-seuil')) $('r-seuil').value = String(S.prefs.seuilPpp);
-  rendreReleves();
-}
-
-function modifierProfil(patch) {
-  const p = profilActif(); if (!p) return;
-  const nouveau = creerProfil({ ...p, ...patch, date: p.creeLe });
-  S.profils = S.profils.map((x) => (x.id === p.id ? nouveau : x));
-  sauver(); notifier(); rendreEtalonnage();
-}
-
-/* ---------- mesures ---------- */
-function lireReleves() {
-  return Object.fromEntries(CHAMPS.map((c) => [c, lireNombre($(`r-${c}`).value)]));
-}
-let analyse = null;
-function rendreReleves() {
-  const r = lireReleves();
-  const remplis = CHAMPS.filter((c) => $(`r-${c}`).value.trim() !== '');
-  analyse = analyserReleves(r);
-  const note = $('note-releves');
-  for (const c of CHAMPS) {
-    const champ = document.querySelector(`[data-releve="${c}"]`);
-    const manque = remplis.length > 0 && analyse.manquants.includes(c);
-    champ.classList.toggle('err', manque);
-    champ.classList.toggle('ok', Number.isFinite(r[c]));
-  }
-  let msg = '';
-  if (remplis.length && analyse.manquants.length) msg = `Saisie incomplète : il manque ${analyse.manquants.join(', ')}.`;
-  else if (analyse.erreurs.length) msg = analyse.erreurs.join(' ');
-  note.hidden = !msg; note.textContent = msg;
-  const res = $('resultat-etalonnage');
-  res.hidden = !analyse.ok;
-  $('btn-enregistrer-profil').disabled = !analyse.ok || !profilActif();
-  if (analyse.ok) {
-    $('res-x').textContent = `Largeur · imprimé à ${fixe(analyse.kx * 100, 2)} %`;
-    $('res-y').textContent = `Hauteur · imprimé à ${fixe(analyse.ky * 100, 2)} %`;
-    const bx = document.createElement('b'); bx.textContent = `×${fixe(1 / analyse.kx, 3)}`; $('res-x').append(bx);
-    const by = document.createElement('b'); by.textContent = `×${fixe(1 / analyse.ky, 3)}`; $('res-y').append(by);
-    const m = analyse.blancs;
-    $('mg-g').textContent = fr(m.gauche, 1); $('mg-h').textContent = fr(m.haut, 1); $('mg-d').textContent = fr(m.droite, 1); $('mg-b').textContent = fr(m.bas, 1);
-  }
-}
-
-function enregistrerProfil() {
-  if (!analyse?.ok) return;
-  const r = lireReleves();
-  const b = analyse.blancs;
-  const p = profilActif();
-  const nouveau = creerProfil({ ...p, kx: analyse.kx, ky: analyse.ky, decalage: { x: r.xA0 - analyse.kx * 15, y: r.yB0 - analyse.ky * 58.5 },
-    blancs: b, papierReference: 'A4', source: 'mesure', date: new Date().toISOString() });
-  S.profils = S.profils.map((x) => (x.id === p.id ? nouveau : x));
-  sauver(); notifier(); rendreEtalonnage();
-  const c = $('confirm-profil'); c.hidden = false; setTimeout(() => { c.hidden = true; }, 4000);
-}
-
-/* ---------- contrôle ---------- */
-function rendreVerdict() {
-  const l = lireNombre($('c-l').value), h = lireNombre($('c-h').value);
-  const v = $('verdict');
-  if (!Number.isFinite(l) || !Number.isFinite(h)) { v.hidden = true; return; }
-  const ecart = Math.max(Math.abs(l - 100), Math.abs(h - 100));
-  v.hidden = false;
-  v.className = `verdict ${ecart <= 1 ? 'good' : 'bad'}`;
-  v.textContent = '';
-  const s = document.createElement('span');
-  if (ecart <= 1) { const b = document.createElement('b'); b.textContent = 'Correction juste'; s.append(b, ` : écart de ${fr(ecart, 1)} mm, sous 1 mm.`); }
-  else s.textContent = `Écart de ${fr(ecart, 1)} mm : refaire l'étalonnage.`;
-  v.append(s);
+  if (!r.ok) { ($('champ-haut').classList.contains('err') ? $('cal-haut') : $('cal-gauche')).focus(); return; }
+  const base = profilActif();
+  const profil = profilDepuisLongueurs({ hautCm: r.haut.valeur, gaucheCm: r.gauche.valeur, base, nom: NOM_PAR_DEFAUT });
+  S.profils = base ? S.profils.map((p) => (p.id === base.id ? profil : p)) : [...S.profils, profil];
+  S.actif = profil.id;
+  sauver(); marquerPremierLancementVu(stock); notifier();
+  nav.aller('cal-4');
 }
 
 /* ---------- livraison des pages ---------- */
-async function pageEtalonnage() {
-  const msg = $('msg-etalonnage'); msg.hidden = true;
+async function pageEtalonnage(msgEl) {
+  message(msgEl, '');
   // Le PDF est un fichier statique du cache hors ligne. connect-src 'none' interdit fetch() : on lit le cache directement.
   try {
     const rep = typeof caches !== 'undefined' ? await caches.match(new URL(URL_PAGE, document.baseURI).href) : null;
@@ -158,82 +58,203 @@ async function pageEtalonnage() {
 }
 
 async function pageControle() {
-  const msg = $('msg-etalonnage'); msg.hidden = true;
+  const msg = $('ctl-msg'); message(msg, '');
+  const profil = profilActif();
+  if (!profil) { message(msg, 'Étalonne d\'abord ton imprimante : la page de contrôle sert à vérifier la correction.', { erreur: true }); return; }
   try {
     const pdfLib = await import('../vendor/pdf-lib.esm.min.js');
-    const plan = composerControle({ papier: papier('A4'), profil: profilActif(), margeSecurite: S.prefs.margeSecurite });
+    const plan = composerControle({ papier: papier('A4'), profil, margeSecurite: S.prefs.margeSecurite });
     await partagerOuTelecharger(pdfEnFichier(await rendrePdfOctets(plan, { pdfLib }), plan.nomFichier));
-  } catch (e) { msg.textContent = `Impossible de fabriquer la page : ${e.message}`; msg.hidden = false; }
+  } catch (e) { message(msg, `Impossible de fabriquer la page : ${e.message}`, { erreur: true }); }
 }
 
-/* ---------- init ---------- */
-export function initEtalonnage({ retour }) {
-  cbRetour = retour;
-  schema('schema-h', 'Règle horizontale A : distance du bord gauche. Schéma simplifié.', 'xA0', 'xA18', 'bord gauche', 'Schéma de la règle horizontale : distances du bord gauche aux repères A0 et A18');
-  schema('schema-v', 'Règle verticale B, vue tournée d\'un quart de tour : le bord du haut est à gauche.', 'yB0', 'yB18', 'bord haut', 'Schéma de la règle verticale, vue tournée : distances du bord haut aux repères B0 et B18');
+/* ---------- carre de 10 cm : verdict ---------- */
+function rendreVerdict() {
+  const l = lireNombre($('c-l').value), h = lireNombre($('c-h').value);
+  const v = $('verdict');
+  if (!Number.isFinite(l) || !Number.isFinite(h)) { v.hidden = true; return; }
+  const ecart = Math.max(Math.abs(l - 100), Math.abs(h - 100));
+  v.hidden = false; v.classList.toggle('bad', ecart > 1);
+  v.textContent = ecart <= 1 ? `C'est juste : écart de ${fr(ecart, 1)} mm, sous 1 mm.` : `Écart de ${fr(ecart, 1)} mm. Refais l'étalonnage.`;
+}
 
-  $('btn-nouveau').addEventListener('click', () => {
-    const p = creerProfil({ id: `p-${Date.now().toString(36)}`, nom: 'Nouvelle imprimante', chemin: { service: 'android', mode: 'ajuster' }, kx: 1, ky: 1, source: 'brouillon' });
-    S.profils = [...S.profils, p]; S.actif = p.id; sauver(); notifier(); rendreEtalonnage(); $('p-nom').focus(); $('p-nom').select();
-  });
-  $('btn-restaurer-tango').addEventListener('click', () => {
-    S.profils = [PROFIL_TANGO_X, ...S.profils.filter((p) => p.id !== PROFIL_TANGO_X.id)]; S.actif = PROFIL_TANGO_X.id; sauver(); notifier(); rendreEtalonnage();
-  });
-  $('p-nom').addEventListener('input', (e) => { const nom = e.target.value.trim(); if (nom) modifierProfil({ nom }); });
-  for (const b of $('seg-service').children) b.addEventListener('click', () => modifierProfil({ chemin: { ...profilActif().chemin, service: b.dataset.service } }));
-  for (const b of $('seg-mode').children) b.addEventListener('click', () => modifierProfil({ chemin: { ...profilActif().chemin, mode: b.dataset.mode } }));
+/* ======================================================================================================
+   MESURES DETAILLEES (xA0, xA18, yB0, yB18) : bords reels de l'impression
+   ====================================================================================================== */
+let analyse = null;
+const lireReleves = () => Object.fromEntries(CHAMPS.map((c) => [c, lireNombre($(`r-${c}`).value)]));
+function rendreReleves() {
+  const r = lireReleves();
+  const remplis = CHAMPS.filter((c) => $(`r-${c}`).value.trim() !== '');
+  analyse = analyserReleves(r);
+  for (const c of CHAMPS) {
+    const champ = document.querySelector(`[data-releve="${c}"]`);
+    champ.classList.toggle('err', remplis.length > 0 && analyse.manquants.includes(c));
+  }
+  let msg = '';
+  if (remplis.length && analyse.manquants.length) msg = `Il manque : ${analyse.manquants.join(', ')}.`;
+  else if (analyse.erreurs.length) msg = analyse.erreurs[0];
+  message($('mes-note'), msg, { erreur: true });
+  const res = $('mes-resultat');
+  res.hidden = !analyse.ok;
+  $('mes-enregistrer').disabled = !analyse.ok;
+  if (analyse.ok) {
+    const m = analyse.blancs;
+    res.textContent = `Largeur imprimée à ${fixe(analyse.kx * 100, 2)} %, hauteur à ${fixe(analyse.ky * 100, 2)} %. Bords blancs : gauche ${fr(m.gauche, 1)}, haut ${fr(m.haut, 1)}, droite ${fr(m.droite, 1)}, bas ${fr(m.bas, 1)} mm.`;
+  }
+}
 
-  $('btn-page-etalonnage').addEventListener('click', pageEtalonnage);
-  $('btn-page-controle').addEventListener('click', pageControle);
+function enregistrerMesures() {
+  if (!analyse?.ok) return;
+  const r = lireReleves(), base = profilActif();
+  let profil;
+  try {
+    profil = creerProfil({
+      id: base?.id ?? `p-${Date.now().toString(36)}`, nom: base?.nom ?? NOM_PAR_DEFAUT, chemin: base?.chemin ?? { service: 'android', mode: 'ajuster' },
+      kx: analyse.kx, ky: analyse.ky, decalage: { x: r.xA0 - analyse.kx * 15, y: r.yB0 - analyse.ky * 58.5 },
+      blancs: analyse.blancs, papierReference: 'A4', source: 'mesure', date: new Date().toISOString(), notes: base?.notes ?? '',
+    });
+  } catch (e) { message($('mes-note'), e instanceof ErreurImpression ? e.message : 'Mesures impossibles.', { erreur: true }); return; }
+  S.profils = base ? S.profils.map((p) => (p.id === base.id ? profil : p)) : [...S.profils, profil];
+  S.actif = profil.id;
+  sauver(); marquerPremierLancementVu(stock); notifier();
+  nav.retour();
+  message($('rg-msg'), 'Mesures enregistrées.');
+}
+
+/* ======================================================================================================
+   REGLAGES / MON IMPRIMANTE
+   ====================================================================================================== */
+function modifierProfil(patch) {
+  const p = profilActif(); if (!p) return;
+  const nouveau = creerProfil({ ...p, ...patch, date: p.creeLe });
+  S.profils = S.profils.map((x) => (x.id === p.id ? nouveau : x));
+  sauver(); notifier(); rendreReglages();
+}
+
+export function rendreReglages() {
+  const p = profilActif();
+  $('rg-nom').textContent = p ? p.nom : 'Aucune imprimante';
+  $('rg-chemin').textContent = p ? (estEtalonne(p) ? libelleChemin(p) : `${libelleChemin(p)} · pas étalonnée`) : 'Pas encore étalonnée';
+  const st = $('rg-statut');
+  st.classList.toggle('non', !estEtalonne(p));
+  st.lastChild.textContent = estEtalonne(p) ? 'étalonnée' : 'pas étalonnée';
+  st.querySelector('svg').hidden = !estEtalonne(p);
+  $('rg-refaire').textContent = p ? 'Refaire l\'étalonnage' : 'Étalonner mon imprimante';
+  for (const id of ['rg-nom-saisie']) $(id).closest('.row').hidden = !p;
+  $('lbl-service').closest('.row').hidden = !p; $('rg-service').hidden = !p; $('rg-mode').hidden = !p;
+  $('rg-supprimer').hidden = !p;
+  if (p) {
+    if (document.activeElement !== $('rg-nom-saisie')) $('rg-nom-saisie').value = p.nom;
+    for (const b of $('rg-service').children) b.setAttribute('aria-checked', String(b.dataset.service === p.chemin.service));
+    for (const b of $('rg-mode').children) b.setAttribute('aria-checked', String(b.dataset.mode === p.chemin.mode));
+  }
+  if (document.activeElement !== $('rg-marge')) $('rg-marge').value = fr(S.prefs.margeSecurite, 1);
+  if (document.activeElement !== $('rg-seuil')) $('rg-seuil').value = String(S.prefs.seuilPpp);
+  $('rg-pourcent').setAttribute('aria-checked', String(S.prefs.pourcentPage));
+  $('rg-coupe').setAttribute('aria-checked', String(S.prefs.coupeImage));
+}
+
+/** Ecrans de l'etalonnage a (re)preparer quand ils s'affichent. */
+export function preparerEcran(nom) {
+  if (nom === 'cal-3') {
+    $('champ-haut').classList.remove('err'); $('champ-gauche').classList.remove('err');
+    $('err-haut').hidden = true; $('err-gauche').hidden = true;
+  } else if (nom === 'cal-4') {
+    const p = profilActif();
+    const g = $('cal-ok-nom'); g.textContent = '';
+    g.append(document.createTextNode(p?.nom ?? NOM_PAR_DEFAUT));
+    if (p) { const s = document.createElement('small'); s.textContent = libelleChemin(p); g.append(s); }
+  } else if (nom === 'reglages') {
+    rendreReglages();
+  } else if (nom === 'mesures') {
+    rendreReleves();
+  } else if (nom === 'controle') {
+    message($('ctl-msg'), ''); rendreVerdict();
+  }
+}
+
+export function initEtalonnage(navigation) {
+  nav = navigation;
+
+  /* saisie guidee */
+  for (const id of ['cal-haut', 'cal-gauche']) {
+    $(id).addEventListener('input', (e) => {
+      filtrerNombre(e.target);
+      const v = verifierLongueur(e.target.value);
+      if (v.ok || v.vide) { const c = e.target.closest('.champ'); c.classList.remove('err'); c.querySelector('.aide-champ').hidden = true; }
+    });
+  }
+  $('cal-haut').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('cal-gauche').focus(); } });
+  $('cal-gauche').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); calculer(); } });
+
+  /* mesures */
   for (const c of CHAMPS) $(`r-${c}`).addEventListener('input', (e) => { filtrerNombre(e.target); rendreReleves(); });
-  $('btn-enregistrer-profil').addEventListener('click', enregistrerProfil);
   for (const id of ['c-l', 'c-h']) $(id).addEventListener('input', (e) => { filtrerNombre(e.target); rendreVerdict(); });
 
-  $('btn-exporter').addEventListener('click', () => {
-    telecharger(new Blob([exporter(S)], { type: 'application/json' }), 'echelle_reglages.json');
-  });
-  $('btn-importer').addEventListener('click', () => $('fichier-import').click());
-  $('fichier-import').addEventListener('change', async (e) => {
-    const f = e.target.files?.[0]; e.target.value = '';
-    if (!f) return;
-    const m = $('msg-import'); m.hidden = false; m.classList.remove('erreur');
-    try {
-      const r = importer(await f.text(), S.profils);
-      S.profils = r.profils;
-      if (!profilActif() && S.profils.length) S.actif = S.profils[0].id;
-      sauver(); notifier(); rendreEtalonnage();
-      m.textContent = `${r.importes} profil${r.importes > 1 ? 's' : ''} importé${r.importes > 1 ? 's' : ''}.`;
-    } catch (x) {
-      m.classList.add('erreur'); m.textContent = 'Ce fichier n\'est pas un profil Échelle valide.';
-    }
-  });
-
-  $('btn-supprimer').addEventListener('click', () => {
-    const p = profilActif(); if (!p) return;
-    const d = $('dlg-suppr');
-    $('dlg-titre').textContent = `Supprimer le profil ${p.nom} ? Cette action est définitive.`;
-    d.returnValue = '';
-    d.addEventListener('close', () => {
-      if (d.returnValue !== 'supprimer') return;
-      S.profils = S.profils.filter((x) => x.id !== p.id);
-      S.actif = S.profils[0]?.id ?? null;
-      sauver(); notifier(); rendreEtalonnage();
-    }, { once: true });
-    d.showModal();
-  });
-
-  $('r-marge').addEventListener('input', (e) => {
+  /* reglages */
+  $('rg-nom-saisie').addEventListener('input', (e) => { const nom = e.target.value.trim(); if (nom && profilActif()) modifierProfil({ nom }); });
+  for (const b of $('rg-service').children) b.addEventListener('click', () => modifierProfil({ chemin: { ...profilActif().chemin, service: b.dataset.service } }));
+  for (const b of $('rg-mode').children) b.addEventListener('click', () => modifierProfil({ chemin: { ...profilActif().chemin, mode: b.dataset.mode } }));
+  $('rg-marge').addEventListener('input', (e) => {
     filtrerNombre(e.target);
     const v = lireNombre(e.target.value);
     if (Number.isFinite(v)) { S.prefs.margeSecurite = Math.min(10, Math.max(0, v)); sauver(); notifier(); }
   });
-  $('r-marge').addEventListener('change', () => { $('r-marge').value = fr(S.prefs.margeSecurite, 1); });
-  $('r-seuil').addEventListener('input', (e) => {
+  $('rg-marge').addEventListener('change', () => { $('rg-marge').value = fr(S.prefs.margeSecurite, 1); });
+  $('rg-seuil').addEventListener('input', (e) => {
     filtrerNombre(e.target, { decimal: false });
     const v = parseInt(e.target.value, 10);
     if (Number.isFinite(v) && v >= 20) { S.prefs.seuilPpp = Math.min(600, v); sauver(); notifier(); }
   });
-  $('r-seuil').addEventListener('change', () => { $('r-seuil').value = String(S.prefs.seuilPpp); });
+  $('rg-seuil').addEventListener('change', () => { $('rg-seuil').value = String(S.prefs.seuilPpp); });
+  $('rg-pourcent').addEventListener('click', () => {
+    S.prefs.pourcentPage = !S.prefs.pourcentPage;
+    if (!S.prefs.pourcentPage && S.mode === 'pourcent') S.mode = 'largeur';
+    sauver(); notifier(); rendreReglages();
+  });
+  $('rg-coupe').addEventListener('click', () => { S.prefs.coupeImage = !S.prefs.coupeImage; S.coupe = S.prefs.coupeImage; sauver(); notifier(); rendreReglages(); });
+  $('rg-deplier').addEventListener('click', (e) => {
+    const ouvert = e.currentTarget.getAttribute('aria-expanded') !== 'true';
+    e.currentTarget.setAttribute('aria-expanded', String(ouvert)); $('rg-avance').hidden = !ouvert;
+  });
 
-  rendreEtalonnage();
+  $('fichier-import').addEventListener('change', async (e) => {
+    const f = e.target.files?.[0]; e.target.value = '';
+    if (!f) return;
+    try {
+      const r = importer(await f.text(), S.profils);
+      S.profils = r.profils;
+      if (!profilActif() && S.profils.length) S.actif = S.profils[0].id;
+      sauver(); marquerPremierLancementVu(stock); notifier(); rendreReglages();
+      message($('rg-msg'), `${r.importes} imprimante${r.importes > 1 ? 's' : ''} importée${r.importes > 1 ? 's' : ''}.`);
+    } catch { message($('rg-msg'), 'Ce fichier n\'est pas un réglage Échelle valide.', { erreur: true }); }
+  });
+}
+
+/** Actions des boutons `data-act` qui relevent de l'etalonnage. @returns {boolean} true si l'action a ete traitee. */
+export function actionEtalonnage(act) {
+  switch (act) {
+    case 'calculer': calculer(); return true;
+    case 'page-etalonnage': pageEtalonnage($('cal-msg')); return true;
+    case 'page-etalonnage-complete': pageEtalonnage($('rg-msg')); return true;
+    case 'page-controle': pageControle(); return true;
+    case 'mes-enregistrer': enregistrerMesures(); return true;
+    case 'exporter':
+      telecharger(new Blob([exporter(S)], { type: 'application/json' }), 'echelle_reglages.json'); return true;
+    case 'importer': $('fichier-import').click(); return true;
+    case 'supprimer': nav.ouvrirFeuille('d-suppr'); return true;
+    case 'supprimer-confirme': {
+      const p = profilActif();
+      nav.fermerFeuille().then(() => {
+        if (!p) return;
+        S.profils = S.profils.filter((x) => x.id !== p.id);
+        S.actif = S.profils[0]?.id ?? null;
+        sauver(); notifier(); rendreReglages();
+        message($('rg-msg'), 'Imprimante supprimée.');
+      });
+      return true;
+    }
+    default: return false;
+  }
 }

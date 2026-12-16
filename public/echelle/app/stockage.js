@@ -7,6 +7,8 @@ export const CLE = 'echelle:reglages:v1';
 export const PREFERENCES_DEFAUT = Object.freeze({
   papier: 'A4', orientation: 'portrait', perso: { l: 150, h: 200 }, unite: 'cm',
   margeSecurite: MARGE_SECURITE_DEFAUT, seuilPpp: SEUIL_PPP_DEFAUT,
+  pourcentPage: false,   // reglages avances : propose la taille en % de la page
+  coupeImage: false,     // traits de coupe pour une image seule (desactives par defaut)
 });
 
 const borne = (v, mini, maxi, defaut) => (Number.isFinite(v) ? Math.min(Math.max(v, mini), maxi) : defaut);
@@ -21,14 +23,16 @@ export function preferencesValides(p = {}) {
     perso, unite: p.unite === 'mm' ? 'mm' : 'cm',
     margeSecurite: borne(p.margeSecurite, 0, 10, d.margeSecurite),
     seuilPpp: borne(p.seuilPpp, 20, 600, d.seuilPpp),
+    pourcentPage: p.pourcentPage === true, coupeImage: p.coupeImage === true,
   };
 }
 
+/** Grand public : aucun profil par defaut. Le profil Tango X n'est installe que par migrerVersGrandPublic (anciens utilisateurs). */
 export function etatInitial() {
-  return { profils: [PROFIL_TANGO_X], actif: PROFIL_TANGO_X.id, preferences: { ...PREFERENCES_DEFAUT } };
+  return { profils: [], actif: null, preferences: { ...PREFERENCES_DEFAUT } };
 }
 
-/** Lit l'etat enregistre ; tout ce qui est illisible est ignore (on repart du profil Tango X). */
+/** Lit l'etat enregistre ; tout ce qui est illisible est ignore (on repart sans profil). */
 export function charger(storage) {
   try {
     const brut = storage.getItem(CLE);
@@ -55,4 +59,43 @@ export function importer(texte, profilsActuels) {
   const par = new Map(profilsActuels.map((p) => [p.id, p]));
   for (const p of m.profils) par.set(p.id, p);
   return { profils: [...par.values()], importes: m.profils.length, preferences: m.preferences };
+}
+
+/* ---------- grand public : premier lancement et migration des anciens utilisateurs ---------- */
+export const CLE_MIGRATION = 'echelle:v2:migration';
+export const CLE_VU = 'echelle:v2:premierLancementVu';
+const PREFIXE_V2 = 'echelle:v2:';
+
+/** Cles du stockage (localStorage reel ou table de test). */
+export function cles(storage) {
+  try {
+    if (typeof storage.key === 'function' && Number.isInteger(storage.length)) return Array.from({ length: storage.length }, (_, i) => storage.key(i));
+    if (typeof storage.keys === 'function') return [...storage.keys()];
+  } catch { /* stockage illisible : on le considere vide */ }
+  return [];
+}
+
+export const premierLancementVu = (storage) => { try { return storage.getItem(CLE_VU) === '1'; } catch { return false; } };
+export const marquerPremierLancementVu = (storage) => { try { storage.setItem(CLE_VU, '1'); } catch { /* sans importance */ } };
+
+/**
+ * Migration, une seule fois (marqueur CLE_MIGRATION) : si le navigateur a deja des donnees Echelle d'avant la refonte
+ * (n'importe quelle cle `echelle...` hors `echelle:v2:`) mais aucun profil enregistre, on cree et on active le profil
+ * « HP Tango X · Android · Ajuster » (constante du moteur) : l'ancien utilisateur garde son reglage et saute l'accueil
+ * de premier lancement. Un profil deja enregistre reste intact ; un nouvel utilisateur n'a aucun profil.
+ * @returns {{ancien:boolean, migre:boolean}}
+ */
+export function migrerVersGrandPublic(storage) {
+  try { if (storage.getItem(CLE_MIGRATION)) return { ancien: false, migre: false }; } catch { return { ancien: false, migre: false }; }
+  const ancien = cles(storage).some((k) => typeof k === 'string' && k.startsWith('echelle') && !k.startsWith(PREFIXE_V2));
+  try { storage.setItem(CLE_MIGRATION, '1'); } catch { /* sans importance */ }
+  if (!ancien) return { ancien: false, migre: false };
+  const e = charger(storage);
+  let migre = false;
+  if (e.profils.length === 0) {
+    enregistrer(storage, { profils: [PROFIL_TANGO_X], actif: PROFIL_TANGO_X.id, preferences: e.preferences });
+    migre = true;
+  }
+  marquerPremierLancementVu(storage);
+  return { ancien: true, migre };
 }

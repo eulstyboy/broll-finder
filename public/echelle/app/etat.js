@@ -1,11 +1,14 @@
 // Etat partage entre l'ecran principal et l'ecran d'etalonnage. Seuls profils et preferences sont persistes ; jamais l'image.
-import { charger, enregistrer } from './stockage.js';
+import { charger, enregistrer, migrerVersGrandPublic } from './stockage.js';
 
 const stock = (() => {
   try { const s = window.localStorage; s.getItem('x'); return s; }
-  catch { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }; }
+  catch { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), keys: () => m.keys() }; }
 })();
 
+export { stock };
+// Refonte grand public : un ancien utilisateur (donnees Echelle sans profil) retrouve son profil Tango X ; un nouvel utilisateur n'en a aucun.
+export const migration = migrerVersGrandPublic(stock);
 const initial = charger(stock);
 
 export const S = {
@@ -13,7 +16,7 @@ export const S = {
   profils: initial.profils, actif: initial.actif, prefs: initial.preferences,
   // session
   image: null, mode: 'largeur', texte: '', pourcent: 50, format: '10x15',
-  placement: 'centre', libre: null, coupe: false,
+  placement: 'centre', libre: null, coupe: initial.preferences.coupeImage,
   // onglets : 'image' | 'planche' | 'affiche' ; un resultat (PDF pret) par onglet
   onglet: 'image', resultats: { image: null, planche: null, affiche: null },
   planche: {
